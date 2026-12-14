@@ -15,7 +15,7 @@ When `site.json` has a production URL, fragment pages automatically receive cano
 ## What the script does
 
 1. Collects root-level and nested HTML files and checks for conflicting public routes **before** touching `public/`. For example, `about.html` and `about/index.html` cannot coexist because they share the same page slug, even though their canonical slash forms differ.
-2. Checks links in HTML `<a href="...">` elements for missing internal pages, redirect sources, noncanonical page paths, and missing fragment targets. Also checks for duplicate HTML IDs within each page. Possible missing destinations are reported with the source file, line, and URL, but do not stop the build.
+2. Checks links in HTML `<a href="...">` elements for missing internal pages, redirect sources, noncanonical page paths, and missing fragment targets. Also checks for duplicate HTML IDs and missing image alt attributes within each page. Possible missing destinations are reported with the source file, line, and URL, but do not stop the build.
 3. Checks local image, script, stylesheet, CSS `url()`, and other supported asset references under `assets/` and supported root-level static files, warning about missing files before cleaning the output.
 4. Deletes the previous `public/` directory and recreates it, so removed pages and assets do not linger. It refuses to clean a symlinked `public/` directory.
 5. Assembles pages beginning with front-matter metadata using the shared templates and copies other publishable HTML unchanged, preserving their paths.
@@ -36,6 +36,12 @@ The check ignores external URLs, query strings on otherwise valid URLs, and non-
 The build warns when a nonempty HTML `id` appears more than once within a published page. Each repeated occurrence is reported with the source file, its line number, the ID, and the line of its first occurrence. IDs are case-sensitive and may be reused on different pages. The check uses the existing HTML parser and examines assembled HTML for fragments (including shared templates) and original HTML for standalone pages.
 
 Legacy named anchors and CSS classes are not checked for duplicates. IDs generated dynamically by JavaScript are not inspected. These warnings are advisory; the build does not rename IDs or modify HTML.
+
+## Image alt attribute checks
+
+The build warns when an HTML `<img>` element has no `alt` attribute, including lazy-loaded images and images in shared templates. Explicitly empty alt attributes (`alt=""`) are accepted for decorative images. Warnings identify the page, line number, and image source when available. A missing attribute in a shared template may produce a warning for each page using that template.
+
+The check does not assess alt text quality or determine whether images are decorative. Inline SVG, CSS background images, and images generated dynamically by JavaScript are outside its scope. Warnings are advisory and never modify HTML.
 
 ## Asset checks
 
