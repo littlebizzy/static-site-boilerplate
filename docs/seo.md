@@ -3,6 +3,7 @@
 Static HTML pages are directly readable by search engines without JavaScript rendering. Keep the site structure and published content straightforward:
 
 - Use consistent, descriptive URLs and link to important pages with ordinary HTML `<a href>` links.
+- Link directly to published page paths rather than redirect sources or explicit `.html` filenames. Directory indexes use a trailing slash; flat HTML pages use extensionless paths without a trailing slash. Build-time link warnings are advisory and never rewrite content.
 - Give each indexable page a distinct, useful title, meta description, and canonical URL. See [HTML Metadata](metadata.md).
 - Publish meaningful page content in the HTML itself. Avoid creating near-duplicate or empty pages solely to target search queries.
 - Choose one preferred hostname and URL format; redirect outdated or alternate URLs when appropriate. See [Custom Domains](domains.md) and [Redirects](redirects.md).
