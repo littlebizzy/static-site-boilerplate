@@ -216,6 +216,8 @@ class LinkParser(HTMLParser):
         self.links = []
         self.assets = []
         self.targets = set()
+        self.id_lines = {}
+        self.duplicate_ids = []
 
     def handle_starttag(self, tag, attrs):
         if tag.lower() == "a":
@@ -224,7 +226,13 @@ class LinkParser(HTMLParser):
                 self.links.append((self.getpos()[0], href))
         attributes = dict(attrs)
         if attributes.get("id"):
-            self.targets.add(attributes["id"])
+            identifier = attributes["id"]
+            line = self.getpos()[0]
+            if identifier in self.id_lines:
+                self.duplicate_ids.append((line, identifier, self.id_lines[identifier]))
+            else:
+                self.id_lines[identifier] = line
+            self.targets.add(identifier)
         if tag.lower() == "a" and attributes.get("name"):
             self.targets.add(attributes["name"])
         if tag.lower() in {"img", "source"} and attributes.get("srcset"):
@@ -319,6 +327,8 @@ def check_internal_links(sources, rendered_pages, site):
         parsed[source] = parser
         targets[route_for(source)] = parser.targets
     for source, parser in parsed.items():
+        for line, identifier, first_line in parser.duplicate_ids:
+            errors.append(f'{source.relative_to(ROOT)}:{line}: duplicate HTML ID "{identifier}" (first defined on line {first_line})')
         parent = source.relative_to(ROOT).parent
         # Flat page.html URLs omit the slash; index.html folders retain it.
         # Both resolve relative links from their containing URL directory.
