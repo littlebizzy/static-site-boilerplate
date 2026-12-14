@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.8
+
+- Added advisory build-time warnings for images missing an alt attribute. Explicitly empty alt attributes remain valid for decorative images.
+
 ## 0.1.7
 
 - Added build-time detection of duplicate HTML IDs within published pages, including IDs introduced by shared templates. Duplicate IDs produce advisory warnings identifying their original and repeated occurrences.
