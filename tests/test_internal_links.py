@@ -99,6 +99,29 @@ class InternalLinkTests(unittest.TestCase):
             self.assertNotIn("missing fragment target", warnings)
             self.assertIn("build continues", warnings)
 
+    def test_missing_image_alt_attributes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sources = [root / "index.html", root / "about.html"]
+            sources[1].write_text('<img src="https://example.org/photo.jpg" loading="lazy">', encoding="utf-8")
+            html = """<header><img src="https://example.org/logo.svg"></header>
+<img src="https://example.org/decorative.jpg" alt="">
+<img src="https://example.org/team.jpg" alt="Our team">
+<img srcset="https://example.org/photo.jpg 1x">
+<svg></svg>
+<div style="background-image: url(photo.jpg)"></div>
+<script>const image = '<img src="photo.jpg">';</script>
+"""
+            output = io.StringIO()
+            with patch.object(build, "ROOT", root), redirect_stdout(output):
+                build.check_internal_links(sources, {sources[0]: html}, {"url": "https://example.com/"})
+            warnings = output.getvalue()
+            self.assertIn("3 local reference issue(s)", warnings)
+            self.assertIn("index.html:1: https://example.org/logo.svg (missing image alt attribute)", warnings)
+            self.assertIn("index.html:4: https://example.org/photo.jpg 1x (missing image alt attribute)", warnings)
+            self.assertIn("about.html:1: https://example.org/photo.jpg (missing image alt attribute)", warnings)
+            self.assertIn("build continues", warnings)
+
 
 if __name__ == "__main__":
     unittest.main()
