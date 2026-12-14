@@ -218,6 +218,7 @@ class LinkParser(HTMLParser):
         self.targets = set()
         self.id_lines = {}
         self.duplicate_ids = []
+        self.missing_image_alts = []
 
     def handle_starttag(self, tag, attrs):
         if tag.lower() == "a":
@@ -225,6 +226,8 @@ class LinkParser(HTMLParser):
             if href:
                 self.links.append((self.getpos()[0], href))
         attributes = dict(attrs)
+        if tag.lower() == "img" and "alt" not in attributes:
+            self.missing_image_alts.append((self.getpos()[0], attributes.get("src") or attributes.get("srcset") or "<img>"))
         if attributes.get("id"):
             identifier = attributes["id"]
             line = self.getpos()[0]
@@ -327,6 +330,8 @@ def check_internal_links(sources, rendered_pages, site):
         parsed[source] = parser
         targets[route_for(source)] = parser.targets
     for source, parser in parsed.items():
+        for line, image in parser.missing_image_alts:
+            errors.append(f"{source.relative_to(ROOT)}:{line}: {image} (missing image alt attribute)")
         for line, identifier, first_line in parser.duplicate_ids:
             errors.append(f'{source.relative_to(ROOT)}:{line}: duplicate HTML ID "{identifier}" (first defined on line {first_line})')
         parent = source.relative_to(ROOT).parent
