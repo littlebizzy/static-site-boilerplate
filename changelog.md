@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+- Added build-time detection of duplicate HTML IDs within published pages, including IDs introduced by shared templates. Duplicate IDs produce advisory warnings identifying their original and repeated occurrences.
+
 ## 0.1.6
 
 - Expanded internal link validation to detect missing fragment targets within and between published HTML pages, including legacy named anchors. Warnings remain advisory and never modify links or interrupt builds.
