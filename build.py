@@ -334,10 +334,10 @@ def check_internal_links(sources, rendered_pages, site):
             target = normpath(unquote(resolved))
             actual = target + "/" if resolved.endswith("/") and target != "/" else target
             location = f"{source.relative_to(ROOT)}:{line}: {href}"
+            if check_asset(target, source, line, href, errors):
+                continue
             if any(pattern.fullmatch(actual) for pattern in redirects):
                 errors.append(f"{location} (redirect source; link directly to the final destination)")
-                continue
-            if check_asset(target, source, line, href, errors):
                 continue
             route = target.lstrip("/") or "."
             if route == "index.html" or route.endswith("/index.html"):
