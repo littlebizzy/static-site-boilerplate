@@ -15,7 +15,7 @@ When `site.json` has a production URL, fragment pages automatically receive cano
 ## What the script does
 
 1. Collects root-level and nested HTML files and checks for conflicting public routes **before** touching `public/`. For example, `about.html` and `about/index.html` cannot coexist because they share the same page slug, even though their canonical slash forms differ.
-2. Checks links in HTML `<a href="...">` elements for missing internal pages, redirect sources, noncanonical page paths, and missing fragment targets. Possible missing destinations are reported with the source file, line, and URL, but do not stop the build.
+2. Checks links in HTML `<a href="...">` elements for missing internal pages, redirect sources, noncanonical page paths, and missing fragment targets. Also checks for duplicate HTML IDs within each page. Possible missing destinations are reported with the source file, line, and URL, but do not stop the build.
 3. Checks local image, script, stylesheet, CSS `url()`, and other supported asset references under `assets/` and supported root-level static files, warning about missing files before cleaning the output.
 4. Deletes the previous `public/` directory and recreates it, so removed pages and assets do not linger. It refuses to clean a symlinked `public/` directory.
 5. Assembles pages beginning with front-matter metadata using the shared templates and copies other publishable HTML unchanged, preserving their paths.
@@ -30,6 +30,12 @@ Both absolute links such as `/about/` and relative links such as `../about/` are
 Fragment links such as `#overview` and `/about/#team` are checked against HTML IDs and legacy named anchors (`<a name="...">`) in the destination page, including shared templates in assembled pages. Each page is parsed once before links are validated. Fragment identifiers are percent-decoded and matched case-sensitively. Empty fragments and the special target `#top` (case-insensitive) are accepted; browser text-fragment directives are ignored. Noncanonical page links can produce both a canonical path warning and a missing fragment target warning. Fragment checks are skipped for missing pages, redirect sources, and assets.
 
 The check ignores external URLs, query strings on otherwise valid URLs, and non-HTML paths outside `/assets/` or the supported root-level static file types. It does not fetch remote URLs or inspect JavaScript-generated links. Anchor targets created dynamically by JavaScript may produce false warnings. The check recognizes redirect source paths but does not verify that a redirect's destination exists or that the redirect will work after deployment. Warnings are advisory because custom routing or future content can produce false positives; conflicting HTML routes and invalid or missing template requirements still stop the build. Prefer linking directly to the final page when practical. The checker never rewrites links or creates redirects.
+
+## Duplicate HTML ID checks
+
+The build warns when a nonempty HTML `id` appears more than once within a published page. Each repeated occurrence is reported with the source file, its line number, the ID, and the line of its first occurrence. IDs are case-sensitive and may be reused on different pages. The check uses the existing HTML parser and examines assembled HTML for fragments (including shared templates) and original HTML for standalone pages.
+
+Legacy named anchors and CSS classes are not checked for duplicates. IDs generated dynamically by JavaScript are not inspected. These warnings are advisory; the build does not rename IDs or modify HTML.
 
 ## Asset checks
 
