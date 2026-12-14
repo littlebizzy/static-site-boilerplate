@@ -9,7 +9,7 @@ from pathlib import Path
 from posixpath import normpath
 from re import compile, escape, finditer, search
 from shutil import copy2, copytree, rmtree
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit, urljoin, urlunsplit
 
 
 ROOT = Path(__file__).resolve().parent
@@ -296,8 +296,9 @@ def check_css_assets(errors):
             check_asset(target, source, line, href, errors)
 
 
-def check_internal_links(sources, rendered_pages):
-    routes = {route_for(source) for source in sources}
+def check_internal_links(sources, rendered_pages, site):
+    routes = {route_for(source): urlsplit(published_url(source, site)).path for source in sources}
+    host = urlsplit(site['url']).netloc.lower()
     redirects = redirect_sources()
     errors = []
     for source in sources:
@@ -318,30 +319,42 @@ def check_internal_links(sources, rendered_pages):
             target = normpath(path if path.startswith("/") else base + path)
             check_asset(target, source, line, href, errors)
         for line, href in parser.links:
-            url = urlsplit(href.strip())
-            if url.scheme or url.netloc or not url.path:
+            try:
+                url = urlsplit(href.strip())
+            except ValueError:
                 continue
-            path = unquote(url.path)
+            if url.scheme not in ("", "http", "https") or (url.netloc and url.netloc.lower() != host):
+                continue
+            if not url.path and not url.netloc:
+                continue
+            path = unquote(url.path or "/")
             if "\\" in path or "\x00" in path:
                 continue
-            target = normpath(path if path.startswith("/") else base + path)
+            resolved = urlsplit(urljoin(base, url.path or "/")).path
+            target = normpath(unquote(resolved))
+            actual = target + "/" if resolved.endswith("/") and target != "/" else target
+            location = f"{source.relative_to(ROOT)}:{line}: {href}"
+            if any(pattern.fullmatch(actual) for pattern in redirects):
+                errors.append(f"{location} (redirect source; link directly to the final destination)")
+                continue
             if check_asset(target, source, line, href, errors):
                 continue
-            if target == "/":
-                route = "."
-            else:
-                route = target.lstrip("/").rstrip("/")
-                if route == "index.html" or route.endswith("/index.html"):
-                    route = route[:-11] or "."
-                elif route.endswith(".html"):
-                    route = route[:-5] or "."
-                elif Path(route).suffix:
-                    continue  # Non-HTML assets are outside this check.
-            if route not in routes and not any(pattern.fullmatch(candidate) for pattern in redirects for candidate in (target, target + "/" if path.endswith("/") and target != "/" else target)):
-                errors.append(f"{source.relative_to(ROOT)}:{line}: {href} (missing HTML page)")
+            route = target.lstrip("/") or "."
+            if route == "index.html" or route.endswith("/index.html"):
+                route = route[:-11] or "."
+            elif route.endswith(".html"):
+                route = route[:-5] or "."
+            if route not in routes:
+                if not Path(route).suffix:
+                    errors.append(f"{location} (missing HTML page)")
+                continue
+            preferred = routes[route]
+            if actual != unquote(preferred):
+                suggestion = urlunsplit(("", "", preferred, url.query, url.fragment))
+                errors.append(f"{location} (noncanonical page path; use {suggestion})")
     check_css_assets(errors)
     if errors:
-        print(f"Warning: {len(errors)} unresolved local reference(s) (build continues):\n" + "\n".join(errors))
+        print(f"Warning: {len(errors)} local reference issue(s) (build continues):\n" + "\n".join(errors))
 
 
 class SitemapParser(HTMLParser):
@@ -442,7 +455,7 @@ def main():
             lastmod = read_standalone_lastmod(source)
             if lastmod:
                 lastmod_overrides[source] = lastmod
-    check_internal_links(sources, rendered_pages)
+    check_internal_links(sources, rendered_pages, site)
 
     if OUTPUT.is_symlink():
         raise RuntimeError("Refusing to clean a symlinked public/ directory")
