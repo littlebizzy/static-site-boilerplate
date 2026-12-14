@@ -284,7 +284,11 @@ def check_css_assets(errors):
             if match.group("url") is None:
                 continue
             href = next((part for part in match.groups()[2:5] if part is not None), "").strip()
-            url = urlsplit(href)
+            try:
+                url = urlsplit(href)
+            except ValueError:
+                errors.append(f"{source.relative_to(ROOT)}:{css.count(chr(10), 0, match.start()) + 1}: {href} (invalid asset URL)")
+                continue
             if url.scheme or url.netloc or not url.path:
                 continue
             path = unquote(url.path)
@@ -310,7 +314,11 @@ def check_internal_links(sources, rendered_pages, site):
         # Both resolve relative links from their containing URL directory.
         base = "/" if parent == Path(".") else "/" + parent.as_posix() + "/"
         for line, href in parser.assets:
-            url = urlsplit(href.strip())
+            try:
+                url = urlsplit(href.strip())
+            except ValueError:
+                errors.append(f"{source.relative_to(ROOT)}:{line}: {href} (invalid asset URL)")
+                continue
             if url.scheme or url.netloc or not url.path:
                 continue
             path = unquote(url.path)
@@ -345,7 +353,7 @@ def check_internal_links(sources, rendered_pages, site):
             elif route.endswith(".html"):
                 route = route[:-5] or "."
             if route not in routes:
-                if not Path(route).suffix:
+                if target.endswith(".html") or not Path(route).suffix:
                     errors.append(f"{location} (missing HTML page)")
                 continue
             preferred = routes[route]
