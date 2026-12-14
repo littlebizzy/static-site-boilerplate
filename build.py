@@ -215,6 +215,7 @@ class LinkParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.links = []
         self.assets = []
+        self.targets = set()
 
     def handle_starttag(self, tag, attrs):
         if tag.lower() == "a":
@@ -222,6 +223,10 @@ class LinkParser(HTMLParser):
             if href:
                 self.links.append((self.getpos()[0], href))
         attributes = dict(attrs)
+        if attributes.get("id"):
+            self.targets.add(attributes["id"])
+        if tag.lower() == "a" and attributes.get("name"):
+            self.targets.add(attributes["name"])
         if tag.lower() in {"img", "source"} and attributes.get("srcset"):
             for url in srcset_urls(attributes["srcset"]):
                 self.assets.append((self.getpos()[0], url))
@@ -305,10 +310,15 @@ def check_internal_links(sources, rendered_pages, site):
     host = urlsplit(site['url']).netloc.lower()
     redirects = redirect_sources()
     errors = []
+    parsed = {}
+    targets = {}
     for source in sources:
         parser = LinkParser()
         html = rendered_pages[source] if source in rendered_pages else source.read_text(encoding="utf-8")
         parser.feed(html)
+        parsed[source] = parser
+        targets[route_for(source)] = parser.targets
+    for source, parser in parsed.items():
         parent = source.relative_to(ROOT).parent
         # Flat page.html URLs omit the slash; index.html folders retain it.
         # Both resolve relative links from their containing URL directory.
@@ -333,7 +343,10 @@ def check_internal_links(sources, rendered_pages, site):
                 continue
             if url.scheme not in ("", "http", "https") or (url.netloc and url.netloc.lower() != host):
                 continue
+            fragment = unquote(url.fragment.split(":~:", 1)[0])
             if not url.path and not url.netloc:
+                if fragment and fragment.lower() != "top" and fragment not in parser.targets:
+                    errors.append(f"{source.relative_to(ROOT)}:{line}: {href} (missing fragment target)")
                 continue
             path = unquote(url.path or "/")
             if "\\" in path or "\x00" in path:
@@ -360,6 +373,8 @@ def check_internal_links(sources, rendered_pages, site):
             if actual != unquote(preferred):
                 suggestion = urlunsplit(("", "", preferred, url.query, url.fragment))
                 errors.append(f"{location} (noncanonical page path; use {suggestion})")
+            if fragment and fragment.lower() != "top" and fragment not in targets[route]:
+                errors.append(f"{location} (missing fragment target)")
     check_css_assets(errors)
     if errors:
         print(f"Warning: {len(errors)} local reference issue(s) (build continues):\n" + "\n".join(errors))
