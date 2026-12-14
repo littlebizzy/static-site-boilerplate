@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- Expanded internal link validation to detect missing fragment targets within and between published HTML pages, including legacy named anchors. Warnings remain advisory and never modify links or interrupt builds.
+
 ## 0.1.5
 
 - Expanded internal link checks to cover absolute same-domain URLs, configured redirect sources, and noncanonical slash forms and HTML filenames.
