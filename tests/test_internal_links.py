@@ -73,6 +73,32 @@ class InternalLinkTests(unittest.TestCase):
             self.assertIn("guides/install.html:1: #absent (missing fragment target)", warnings)
             self.assertEqual(warnings.count("(missing fragment target)"), 2)
 
+    def test_duplicate_ids(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sources = [root / "index.html", root / "about.html"]
+            sources[1].write_text('<div id="overview"></div>\n<div id="standalone"></div>\n<div id="standalone"></div>', encoding="utf-8")
+            html = """<header id="overview"></header>
+<main id="overview"></main>
+<div id="Overview"></div>
+<div id="overview"></div>
+<a name="overview"></a>
+<a name="overview"></a>
+<div class="shared"></div>
+<div class="shared"></div>
+<a href="#overview">Valid fragment</a>
+"""
+            output = io.StringIO()
+            with patch.object(build, "ROOT", root), redirect_stdout(output):
+                build.check_internal_links(sources, {sources[0]: html}, {"url": "https://example.com/"})
+            warnings = output.getvalue()
+            self.assertIn("3 local reference issue(s)", warnings)
+            self.assertIn('index.html:2: duplicate HTML ID "overview" (first defined on line 1)', warnings)
+            self.assertIn('index.html:4: duplicate HTML ID "overview" (first defined on line 1)', warnings)
+            self.assertIn('about.html:3: duplicate HTML ID "standalone" (first defined on line 2)', warnings)
+            self.assertNotIn("missing fragment target", warnings)
+            self.assertIn("build continues", warnings)
+
 
 if __name__ == "__main__":
     unittest.main()
