@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5
+
+- Expanded internal link checks to cover absolute same-domain URLs, configured redirect sources, and noncanonical slash forms and HTML filenames.
+- Added preferred-path suggestions preserving query strings and fragments where the published route is known. Warnings remain advisory; links are never rewritten automatically.
+- Added internal link regression tests and updated build and SEO documentation.
+
 ## 0.1.4
 
 - Increased the default HTTPS HSTS `max-age` from six months (`15768000`) to one year (`31536000`).
