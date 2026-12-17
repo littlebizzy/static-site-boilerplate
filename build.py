@@ -250,23 +250,90 @@ class LinkParser(HTMLParser):
             self.assets.append((self.getpos()[0], attributes["href"]))
 
 
-def redirect_sources():
-    """Read active local redirect patterns; ignore comments and external sources."""
+def redirect_rules():
+    """Yield active local rules with their original line numbers."""
     redirects = ROOT / "_redirects"
+    if not redirects.is_file():
+        return
+    for line, text in enumerate(redirects.read_text(encoding="utf-8").splitlines(), 1):
+        fields = text.split()
+        if len(fields) < 3 or fields[0].startswith("#"):
+            continue
+        source, destination, status = fields[:3]
+        if source.startswith("/") and status in {"301", "302", "303", "307", "308"}:
+            yield line, source, destination
+
+
+def redirect_sources():
     patterns = []
-    if redirects.is_file():
-        for line in redirects.read_text(encoding="utf-8").splitlines():
-            fields = line.split()
-            if len(fields) < 3 or fields[0].startswith("#"):
-                continue
-            source, _, status = fields[:3]
-            if not source.startswith("/") or status not in {"301", "302", "303", "307", "308"}:
-                continue
-            if source.endswith("/*"):
-                patterns.append(compile("^" + escape(source[:-1]) + ".*$"))
-            elif "*" not in source and ":" not in source:
-                patterns.append(compile("^" + escape(source) + "$"))
+    for _, source, _ in redirect_rules():
+        if source.endswith("/*"):
+            patterns.append(compile("^" + escape(source[:-1]) + ".*$"))
+        elif "*" not in source and ":" not in source:
+            patterns.append(compile("^" + escape(source) + "$"))
     return patterns
+
+
+def fixed_redirect_path(destination):
+    """Only compare literal root-relative paths, without queries or fragments."""
+    path = destination.split("#", 1)[0].split("?", 1)[0]
+    if path.startswith("/") and not path.startswith("//") and "*" not in path and ":" not in path:
+        return path
+    return None
+
+
+def check_redirects(output, sources):
+    rules = {}
+    dynamic = []
+    for line, source, destination in redirect_rules():
+        if source.startswith("//"):
+            continue
+        if source in rules:
+            print(f"Warning: _redirects:{line}: duplicate redirect source {source} (first on line {rules[source][0]})")
+            continue
+        rules[source] = (line, fixed_redirect_path(destination))
+        if "*" in source or ":" in source:
+            # Avoid guessing which rule wins where a dynamic source could match.
+            parts = ["[^/]+" if part.startswith(":") else escape(part).replace(r"\*", ".*")
+                     for part in source.split("/")]
+            dynamic.append(compile("/".join(parts)))
+
+    if not rules:
+        return
+
+    def matches_dynamic(path):
+        return any(pattern.fullmatch(path) for pattern in dynamic)
+
+    paths = {
+        "/" + path.relative_to(output).as_posix()
+        for path in output.rglob("*")
+        if path.is_file() and path.name not in {"_headers", "_redirects"}
+    }
+    for source in sources:
+        route = route_for(source)
+        if route == ".":
+            paths.add("/")
+        else:
+            paths.update(("/" + route, "/" + route + "/"))
+
+    for source, (line, target) in rules.items():
+        if target is None or matches_dynamic(target):
+            continue
+        prefix = f"Warning: _redirects:{line}:"
+        if target not in rules:
+            if unquote(target) not in paths:
+                print(f"{prefix} missing local destination {target} for {source}")
+            continue
+        if "*" in source or ":" in source or matches_dynamic(source):
+            continue
+        next_line, final = rules[target]
+        if target == source:
+            print(f"{prefix} direct redirect loop at {source}")
+        elif final == source:
+            if line < next_line:
+                print(f"{prefix} two-rule redirect loop {source} -> {target} -> {source} (line {next_line})")
+        elif final and final not in rules and not matches_dynamic(final) and unquote(final) in paths:
+            print(f"{prefix} redirect chain {source} -> {target} -> {final} (line {next_line})")
 
 
 def check_asset(target, source, line, href, errors):
@@ -534,6 +601,7 @@ def build_output(output, site, sources, rendered_pages, lastmod_overrides):
         copytree(assets, output / "assets", ignore=ignored_asset_files, dirs_exist_ok=True)
 
     write_sitemap(output, site, sources, rendered_pages, lastmod_overrides)
+    check_redirects(output, sources)
 
 
 def check_output():
