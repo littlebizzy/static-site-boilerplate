@@ -3,7 +3,8 @@
 ## 0.1.10
 
 - Added advisory build-time warnings for duplicate redirect sources, missing local destinations, direct and two-rule loops, redirect chains, and conflicts with automatic HTML redirects.
-- Link checks and sitemap generation now share ordered redirect rules, including wildcards, named placeholders, inline comments, and the default 302 status. Rejected rules and local 200 proxies no longer cause incorrect sitemap exclusions.
+- Link checks and sitemap generation now share ordered redirect rules, including wildcards, named placeholders, inline comments, and the default 302 status. Rejected rules do not remove sitemap entries. Fixed local 200 proxies use the served page’s indexing metadata.
+- Aligned URL encoding across canonical links, sitemaps, and redirect checks. Link checks recognize generated sitemaps and HTML asset paths and tolerate empty link attributes.
 
 ## 0.1.9
 
