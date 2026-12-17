@@ -38,7 +38,7 @@ For reduced casual discovery of the URL list, you may instead set a **fixed, ran
 }
 ```
 
-This 12-character convention is a boilerplate choice, not a sitemap protocol requirement. The build accepts only `sitemap.xml` or this exact lowercase alphanumeric format, rejects directory paths and invalid types, and stops before cleaning `public/` if the name conflicts with a root static file. Choose a filename once; do not rotate it on each deployment.
+This 12-character convention is a boilerplate choice, not a sitemap protocol requirement. The build accepts only `sitemap.xml` or this exact lowercase alphanumeric format, rejects directory paths and invalid types, and stops before replacing `public/` if the name conflicts with a root static file. Choose a filename once; do not rotate it on each deployment.
 
 1. Set `sitemap_filename` in `site.json`, then run `python3 build.py`. Confirm that `public/` contains the selected file and no outdated `sitemap.xml` copy.
 2. Submit the exact generated URL directly in Google Search Console or Bing Webmaster Tools. Do not disclose an opaque filename in `robots.txt`, public HTML, redirects, manifests, `_headers`, or other deployed files.
