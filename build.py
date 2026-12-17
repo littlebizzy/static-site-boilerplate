@@ -257,7 +257,25 @@ REDIRECT_TOKEN = compile(r"\*|:[A-Za-z][A-Za-z0-9_]*")
 def redirect_path(value):
     """Compare URL paths in encoded form, preserving case and trailing slashes."""
     path = value.split("#", 1)[0].split("?", 1)[0]
+    # Resolve dot segments without collapsing other separators or decoding %2F.
+    if path.startswith("/") and ("/." in path or "%2e" in path.lower()):
+        parts = []
+        for segment in path.split("/")[1:]:
+            decoded = unquote(segment)
+            if decoded == "..":
+                if parts:
+                    parts.pop()
+            elif decoded != ".":
+                parts.append(segment)
+        if unquote(path.rsplit("/", 1)[1]) in (".", ".."):
+            parts.append("")
+        path = "/" + "/".join(parts)
     return quote(path, safe="/%:@!$&'()*+,;=[]")
+
+
+def asset_path(path):
+    """Encode a decoded asset path using the static asset handler's safe characters."""
+    return quote(path, safe="/!~*'()")
 
 
 class RedirectRule(NamedTuple):
@@ -322,15 +340,23 @@ class Redirects:
             if not local and (status == "200" or not search(r"^https://[^/]+", destination)):
                 print(f"{prefix} invalid destination for status {status}, ignoring rule")
                 continue
-            if local and source.endswith(("/", "/*")) and destination.endswith(("/index", "/index.html")):
-                print(f"{prefix} index target rejected under automatic HTML handling, ignoring rule")
-                continue
+            target = None
+            if local:
+                url = urlsplit(destination)
+                target = redirect_path(url.path)
+                # Empty ? and # delimiters disappear when the SDK serializes the URL.
+                if (
+                    source.endswith(("/", "/*"))
+                    and not url.query and not url.fragment
+                    and target.endswith(("/index", "/index.html"))
+                ):
+                    print(f"{prefix} index target rejected under automatic HTML handling, ignoring rule")
+                    continue
             if source in self.rules:
                 first = self.rules[source].line
                 print(f"{prefix} duplicate redirect source {source} (first on line {first})")
                 continue
 
-            target = redirect_path(destination) if local else None
             if target and REDIRECT_TOKEN.search(target):
                 target = None
             rule = RedirectRule(line, source, target, status)
@@ -365,7 +391,7 @@ def html_redirects(sources):
         if route == ".":
             aliases["/index"] = aliases["/index.html"] = "/"
             continue
-        path = "/" + quote(route)
+        path = "/" + asset_path(route)
         canonical = path + "/" if source.name == "index.html" else path
         for alias in (path, path + "/", path + ".html", path + "/index", path + "/index.html"):
             if alias != canonical:
@@ -378,7 +404,7 @@ def check_redirects(output, sources, redirects):
         return
     aliases = html_redirects(sources)
     paths = {
-        "/" + quote(path.relative_to(output).as_posix())
+        "/" + asset_path(path.relative_to(output).as_posix())
         for path in output.rglob("*")
         if path.is_file() and path.name not in {"_headers", "_redirects"}
     }
@@ -390,8 +416,9 @@ def check_redirects(output, sources, redirects):
             match = redirects.match(rule.target)
             if match:
                 return match, rule.target
-        canonical = aliases.get(rule.target)
-        if canonical:
+        path = asset_path(unquote(rule.target))
+        canonical = aliases.get(path, path)
+        if canonical != rule.target and canonical in paths:
             return redirects.match(canonical), canonical
         return None, rule.target
 
