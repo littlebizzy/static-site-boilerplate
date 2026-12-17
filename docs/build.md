@@ -16,12 +16,19 @@ When `site.json` has a production URL, fragment pages automatically receive cano
 
 1. Collects root-level and nested HTML files and checks for conflicting public routes **before** touching `public/`. For example, `about.html` and `about/index.html` cannot coexist because they share the same page slug, even though their canonical slash forms differ.
 2. Checks links in HTML `<a href="...">` elements for missing internal pages, redirect sources, noncanonical page paths, and missing fragment targets. Also checks for duplicate HTML IDs and missing image alt attributes within each page. Possible missing destinations are reported with the source file, line, and URL, but do not stop the build.
-3. Checks local image, script, stylesheet, CSS `url()`, and other supported asset references under `assets/` and supported root-level static files, warning about missing files before cleaning the output.
-4. Deletes the previous `public/` directory and recreates it, so removed pages and assets do not linger. It refuses to clean a symlinked `public/` directory.
+3. Checks local image, script, stylesheet, CSS `url()`, and other supported asset references under `assets/` and supported root-level static files, warning about missing files before staging the output.
+4. Rejects a symlink or non-directory at `public/` and creates a fresh staging directory under `.build-*` in the repository root.
 5. Assembles pages beginning with front-matter metadata using the shared templates and copies other publishable HTML unchanged, preserving their paths.
 6. Copies `_headers`, `_redirects`, and `robots.txt` when present.
 7. Copies the optional `assets/` directory and supported root-level static files (`.ico`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webmanifest`, `.xml`, `.txt`, `.pdf`, `.css`, `.js`), excluding files and directories within `assets/` whose names begin with `_` or `.`.
-8. Generates `public/sitemap.xml` by default for published indexable pages when `site.json` has a production URL. An optional `sitemap_filename` setting changes the output filename without editing `build.py`. Modification dates require explicit fragment front matter or a standalone HTML `<meta name="last-modified">` tag; dates are not inferred from Git history or build time.
+8. Generates `sitemap.xml` in the staged output by default for published indexable pages when `site.json` has a production URL. An optional `sitemap_filename` setting changes the output filename without editing `build.py`. Modification dates require explicit fragment front matter or a standalone HTML `<meta name="last-modified">` tag; dates are not inferred from Git history or build time.
+9. Replaces `public/` with the completed directory. Files removed from the source do not linger in the new build.
+
+## Build recovery
+
+If generation fails, the previous `public/` stays in place. For replacement, the builder briefly moves the previous directory to `.backup-*/public/` before renaming the staged directory to `public/`. During that interval, `public/` may be absent.
+
+If the final rename fails, the builder tries to restore the previous directory. If restoration also fails, the error identifies the retained backup. Check that path and resolve any filesystem problem before moving the saved directory back to `public/`. Normal completion removes temporary directories.
 
 ## Internal link checks
 
@@ -83,12 +90,12 @@ An HTML file without a starting `---` block is copied to `public/` unchanged. Us
 
 Both formats use the same file paths and clean URLs. The starter `index.html` and `404.html` demonstrate fragments; standalone files can coexist in any publishable directory.
 
-To include a modification date in the sitemap for a standalone page, add `<meta name="last-modified" content="YYYY-MM-DD">` inside its `<head>`. The builder validates dates and rejects duplicate tags on scanned standalone HTML pages before cleaning `public/`, even if those pages are omitted from the sitemap or no production URL is configured. Drafts are not scanned. The tag remains in the published HTML; it is builder-specific metadata, not a standard search-engine meta tag. See [XML Sitemaps](sitemaps.md).
+To include a modification date in the sitemap for a standalone page, add `<meta name="last-modified" content="YYYY-MM-DD">` inside its `<head>`. The builder validates dates and rejects duplicate tags on scanned standalone HTML pages before replacing `public/`, even if those pages are omitted from the sitemap or no production URL is configured. Drafts are not scanned. The tag remains in the published HTML; it is builder-specific metadata, not a standard search-engine meta tag. See [XML Sitemaps](sitemaps.md).
 
-Fragment content is inserted **before** the shared footer. Place scripts that must run after the footer in the base template after `{{ footer }}`, or load appropriate external scripts with `defer`. Template errors stop the build before `public/` is cleaned. Link checks examine assembled HTML for fragments, so their warning line numbers refer to generated output.
+Fragment content is inserted **before** the shared footer. Place scripts that must run after the footer in the base template after `{{ footer }}`, or load appropriate external scripts with `defer`. Template errors stop the build before `public/` is replaced. Link checks examine assembled HTML for fragments, so their warning line numbers refer to generated output.
 
 ## Extending the build
 
-Add site-specific generation steps to `build.py` **after cleaning `public/`** and before deployment. For example, generate additional site-specific pages. Do not write source files into `public/` by hand: the next build deletes them. If your build generates HTML pages, run link validation after those pages exist.
+Add site-specific generation steps inside `build_output()` in `build.py` and write to its `output` directory before replacement. For example, generate additional site-specific pages. Do not write source files into `public/` by hand: the next build deletes them. If your build generates HTML pages, run link validation after those pages exist.
 
 See [File Structure](file-structure.md) for example page layouts and [Cloudflare Workers Deployment](cloudflare-workers.md) for deployment settings.
