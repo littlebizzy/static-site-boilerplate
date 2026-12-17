@@ -37,7 +37,7 @@ After successful installation, a backup cleanup error produces a warning with th
 
 Both absolute links such as `/about/` and relative links such as `../about/` are checked against published HTML files. Relative links resolve from each page's actual clean URL under `auto-trailing-slash`: `guides/install.html` is served at `/guides/install`, while `guides/install/index.html` is served at `/guides/install/`. Thus `../about/` resolves to `/about/` from the standalone file and `/guides/about/` from the folder index. The checker recognizes alternate slash forms and explicit HTML filenames but warns when they differ from the published route, suggesting the preferred path while preserving query strings and fragments. Absolute HTTP(S) and protocol-relative links matching the configured site authority are also checked. The checker matches encoded request paths consistently while preserving case and trailing slashes.
 
-The builder reads `source destination [status]` and defaults to 302. The first matching exact path, wildcard, or named placeholder determines how to handle the request. HTML and CSS references are checked for redirects before testing whether a local asset exists. A local 200 proxy is checked at its fixed destination and does not by itself exclude a page from the sitemap.
+The builder reads `source destination [status]` and defaults to 302. The first matching exact path, wildcard, or named placeholder determines how to handle the request. HTML and CSS references are checked for redirects before testing whether a local asset exists. For a fixed local 200 proxy, [sitemap checks](sitemaps.md) use the served HTML and its metadata.
 
 Inline comments start with a hash after whitespace. A fragment attached to a URL remains part of that URL. Rules rejected during parsing, including unsupported conditions and rules beyond the ordering limits, do not affect link checks or sitemap entries. The builder copies `_redirects` unchanged.
 
@@ -60,6 +60,8 @@ The check does not assess alt text quality or determine whether images are decor
 ## Asset checks
 
 The build checks `<a href>` links into `/assets/` as well, including downloads such as PDFs, ZIP archives, and images. It also checks local `src` references in `img`, `script`, `source`, `video`, and `audio` elements, responsive image candidates in `srcset` on `img` and `source` (including inside `picture`), plus `href` in stylesheet, icon, preload, modulepreload, and manifest `link` elements. It resolves relative URLs against the public clean page URL, then verifies references under `/assets/` exist in the root `assets/` directory. Missing files produce warnings identifying the referring HTML file and line; copying and deployment can continue.
+
+The checker recognizes clean URLs for HTML copied under `assets/`. These files do not become standalone sitemap entries. It also recognizes the configured sitemap filename before generation when a production `url` is set. Without a production URL, a missing XML file still produces a warning.
 
 Stylesheets under `assets/` are also scanned for simple local CSS `url()` references, with relative URLs resolved from the stylesheet directory. CSS comments, external URLs, data URLs, and `@import` rules are ignored. This is not a complete CSS parser; complex escaped URLs are not supported.
 
