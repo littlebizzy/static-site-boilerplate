@@ -552,13 +552,14 @@ def replace_output(staging):
     previous = backup / "public"
     try:
         OUTPUT.rename(previous)
-    except OSError:
-        backup.rmdir()
-        raise
-
-    try:
         staging.rename(OUTPUT)
-    except OSError:
+    except (OSError, KeyboardInterrupt):
+        if not previous.exists():
+            backup.rmdir()
+            raise
+        if OUTPUT.exists() or OUTPUT.is_symlink():
+            print(f"Warning: public/ is occupied. Previous build saved at {previous}")
+            raise
         try:
             previous.rename(OUTPUT)
         except OSError as exc:
@@ -566,7 +567,10 @@ def replace_output(staging):
         backup.rmdir()
         raise
 
-    rmtree(backup)
+    try:
+        rmtree(backup)
+    except OSError as exc:
+        print(f"Warning: Build installed, but could not remove backup {backup} ({exc})")
 
 
 if __name__ == "__main__":
