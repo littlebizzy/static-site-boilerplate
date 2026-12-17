@@ -28,7 +28,9 @@ When `site.json` has a production URL, fragment pages automatically receive cano
 
 If generation fails, the previous `public/` stays in place. For replacement, the builder briefly moves the previous directory to `.backup-*/public/` before renaming the staged directory to `public/`. During that interval, `public/` may be absent.
 
-If the final rename fails, the builder tries to restore the previous directory. If restoration also fails, the error identifies the retained backup. Check that path and resolve any filesystem problem before moving the saved directory back to `public/`. Normal completion removes temporary directories.
+If replacement fails or you press Ctrl+C after the previous directory moves and before the new one takes its place, the builder tries to restore the previous directory before reporting the error or interruption. If `public/` is already occupied or restoration fails, the builder reports the retained backup path. Check that path and resolve any filesystem problem before moving the saved directory back to `public/`. An abrupt process termination or power loss can prevent automatic recovery.
+
+After successful installation, a backup cleanup error produces a warning with the remaining directory path. The new build stays in place and the command still succeeds. Git ignores the temporary `.build-*/` and `.backup-*/` directories at the repository root.
 
 ## Internal link checks
 
