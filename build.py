@@ -89,10 +89,20 @@ def route_for(source):
     return relative.with_suffix("").as_posix()
 
 
-def published_url(source, site):
+def asset_path(path):
+    """Encode a decoded asset path using the static asset handler's safe characters."""
+    return quote(path, safe="/!~*'()")
+
+
+def published_path(source):
     route = route_for(source)
-    path = "/" if route == "." else "/" + route + ("/" if source.name == "index.html" else "")
-    return site["url"].rstrip("/") + quote(path, safe="/")
+    if route == ".":
+        return "/"
+    return "/" + asset_path(route) + ("/" if source.name == "index.html" else "")
+
+
+def published_url(source, site):
+    return site["url"].rstrip("/") + published_path(source)
 
 
 def check_conflicts(sources):
@@ -223,11 +233,11 @@ class LinkParser(HTMLParser):
         self.missing_image_alts = []
 
     def handle_starttag(self, tag, attrs):
-        if tag.lower() == "a":
-            href = dict(attrs).get("href")
+        attributes = dict(attrs)
+        if tag == "a":
+            href = attributes.get("href")
             if href:
                 self.links.append((self.getpos()[0], href))
-        attributes = dict(attrs)
         if tag.lower() == "img" and "alt" not in attributes:
             self.missing_image_alts.append((self.getpos()[0], attributes.get("src") or attributes.get("srcset") or "<img>"))
         if attributes.get("id"):
@@ -245,10 +255,10 @@ class LinkParser(HTMLParser):
                 self.assets.append((self.getpos()[0], url))
         if tag.lower() in {"img", "script", "source", "video", "audio"} and attributes.get("src"):
             self.assets.append((self.getpos()[0], attributes["src"]))
-        if tag.lower() == "link" and attributes.get("href") and any(
-            item in attributes.get("rel", "").lower().split() for item in ("stylesheet", "icon", "preload", "modulepreload", "manifest")
-        ):
-            self.assets.append((self.getpos()[0], attributes["href"]))
+        if tag == "link" and attributes.get("href"):
+            rel = (attributes.get("rel") or "").lower().split()
+            if any(item in rel for item in ("stylesheet", "icon", "preload", "modulepreload", "manifest")):
+                self.assets.append((self.getpos()[0], attributes["href"]))
 
 
 REDIRECT_TOKEN = compile(r"\*|:[A-Za-z][A-Za-z0-9_]*")
@@ -271,11 +281,6 @@ def redirect_path(value):
             parts.append("")
         path = "/" + "/".join(parts)
     return quote(path, safe="/%:@!$&'()*+,;=[]")
-
-
-def asset_path(path):
-    """Encode a decoded asset path using the static asset handler's safe characters."""
-    return quote(path, safe="/!~*'()")
 
 
 class RedirectRule(NamedTuple):
@@ -383,16 +388,25 @@ class Redirects:
         return None
 
 
+def asset_html_sources():
+    """HTML copied as assets has clean URLs but is not a sitemap source."""
+    assets = ROOT / "assets"
+    return [
+        path for path in assets.rglob("*.html")
+        if path.is_file() and not unpublished_path(path.relative_to(assets))
+        and path.resolve().is_relative_to(assets.resolve())
+    ]
+
+
 def html_redirects(sources):
     """Resolve HTML aliases directly to their auto-trailing-slash destinations."""
     aliases = {}
     for source in sources:
-        route = route_for(source)
-        if route == ".":
+        canonical = published_path(source)
+        if canonical == "/":
             aliases["/index"] = aliases["/index.html"] = "/"
             continue
-        path = "/" + asset_path(route)
-        canonical = path + "/" if source.name == "index.html" else path
+        path = canonical.rstrip("/")
         for alias in (path, path + "/", path + ".html", path + "/index", path + "/index.html"):
             if alias != canonical:
                 aliases[alias] = canonical
@@ -449,12 +463,14 @@ def check_redirects(output, sources, redirects):
             print(f"{prefix} missing local destination {target} for {source}")
 
 
-def check_asset(target, source, line, href, errors, redirects, request_path):
+def check_asset(target, source, line, href, errors, redirects, request_path, planned):
     """Resolve routing before checking the physical file."""
     rule = redirects.match(request_path)
     if rule:
         if rule.status != "200":
             errors.append(f"{source.relative_to(ROOT)}:{line}: {href} (redirect source; link directly to the final destination)")
+        return True
+    if asset_path(target) in planned:
         return True
     relative = target.lstrip("/")
     if relative.startswith("assets/"):
@@ -471,7 +487,7 @@ def check_asset(target, source, line, href, errors, redirects, request_path):
     return True
 
 
-def check_css_assets(errors, redirects):
+def check_css_assets(errors, redirects, planned):
     """Check simple CSS url() references relative to each stylesheet."""
     assets = ROOT / "assets"
     if not assets.is_dir():
@@ -499,11 +515,15 @@ def check_css_assets(errors, redirects):
             base = "/" + source.relative_to(ROOT).parent.as_posix() + "/"
             target = normpath(path if path.startswith("/") else base + path)
             line = css.count("\n", 0, match.start()) + 1
-            check_asset(target, source, line, href, errors, redirects, urljoin(base, url.path))
+            check_asset(target, source, line, href, errors, redirects, urljoin(base, url.path), planned)
 
 
-def check_internal_links(sources, rendered_pages, site, redirects):
-    routes = {route_for(source): urlsplit(published_url(source, site)).path for source in sources}
+def check_internal_links(sources, rendered_pages, site, redirects, asset_pages):
+    routes = {route_for(source): published_path(source) for source in sources}
+    planned = set(html_redirects(asset_pages))
+    planned.update(published_path(source) for source in asset_pages)
+    if site["url"]:
+        planned.add("/" + site.get("sitemap_filename", "sitemap.xml"))
     host = urlsplit(site['url']).netloc.lower()
     errors = []
     parsed = {}
@@ -535,7 +555,7 @@ def check_internal_links(sources, rendered_pages, site, redirects):
             if "\\" in path or "\x00" in path:
                 continue
             target = normpath(path if path.startswith("/") else base + path)
-            check_asset(target, source, line, href, errors, redirects, urljoin(base, url.path))
+            check_asset(target, source, line, href, errors, redirects, urljoin(base, url.path), planned)
         for line, href in parser.links:
             try:
                 url = urlsplit(href.strip())
@@ -555,7 +575,7 @@ def check_internal_links(sources, rendered_pages, site, redirects):
             target = normpath(unquote(resolved))
             actual = target + "/" if resolved.endswith("/") and target != "/" else target
             location = f"{source.relative_to(ROOT)}:{line}: {href}"
-            if check_asset(target, source, line, href, errors, redirects, resolved):
+            if check_asset(target, source, line, href, errors, redirects, resolved, planned):
                 continue
             route = target.lstrip("/") or "."
             if route == "index.html" or route.endswith("/index.html"):
@@ -572,7 +592,7 @@ def check_internal_links(sources, rendered_pages, site, redirects):
                 errors.append(f"{location} (noncanonical page path; use {suggestion})")
             if fragment and fragment.lower() != "top" and fragment not in targets[route]:
                 errors.append(f"{location} (missing fragment target)")
-    check_css_assets(errors, redirects)
+    check_css_assets(errors, redirects, planned)
     if errors:
         print(f"Warning: {len(errors)} local reference issue(s) (build continues):\n" + "\n".join(errors))
 
@@ -624,10 +644,13 @@ def read_standalone_lastmod(source):
     return lastmod
 
 
-def write_sitemap(output, site, sources, rendered_pages, lastmod_overrides, redirects):
+def write_sitemap(output, site, sources, rendered_pages, lastmod_overrides, redirects, asset_pages):
     if not site["url"]:
         return
 
+    pages = {}
+    if any(rule.status == "200" and rule.target for rule in redirects.rules.values()):
+        pages = {published_path(page): page for page in sources + asset_pages}
     entries = []
     missing_dates = 0
     for source in sources:
@@ -635,13 +658,21 @@ def write_sitemap(output, site, sources, rendered_pages, lastmod_overrides, redi
             continue
         url = published_url(source, site)
         rule = redirects.match(urlsplit(url).path)
-        if rule and rule.status != "200":
-            continue
+        effective = source
+        if rule:
+            if rule.status != "200":
+                continue
+            if rule.target:
+                # A fixed proxy serves the target directly. Only clean HTML paths
+                # are eligible, since HTML aliases redirect the browser again.
+                effective = pages.get(rule.target)
+                if effective is None or effective == ROOT / "404.html":
+                    continue
         parser = SitemapParser()
-        parser.feed(rendered_pages.get(source) or source.read_text(encoding="utf-8"))
+        parser.feed(rendered_pages.get(effective) or effective.read_text(encoding="utf-8"))
         if parser.noindex or (parser.canonical and parser.canonical != url):
             continue
-        lastmod = lastmod_overrides.get(source)
+        lastmod = lastmod_overrides.get(effective)
         entry = f"  <url>\n    <loc>{escape_html(url, quote=True)}</loc>"
         if lastmod:
             entry += f"\n    <lastmod>{lastmod}</lastmod>"
@@ -676,19 +707,20 @@ def main():
             if lastmod:
                 lastmod_overrides[source] = lastmod
     redirects = Redirects()
-    check_internal_links(sources, rendered_pages, site, redirects)
+    asset_pages = asset_html_sources()
+    check_internal_links(sources, rendered_pages, site, redirects, asset_pages)
 
     check_output()
     with TemporaryDirectory(prefix=".build-", dir=ROOT) as directory:
         staging = Path(directory) / "public"
         staging.mkdir()
-        build_output(staging, site, sources, rendered_pages, lastmod_overrides, redirects)
+        build_output(staging, site, sources, rendered_pages, lastmod_overrides, redirects, asset_pages)
         replace_output(staging)
 
     print("Static files copied to public/")
 
 
-def build_output(output, site, sources, rendered_pages, lastmod_overrides, redirects):
+def build_output(output, site, sources, rendered_pages, lastmod_overrides, redirects, asset_pages):
     for name in STATIC_FILES:
         source = ROOT / name
         if source.is_file():
@@ -715,8 +747,8 @@ def build_output(output, site, sources, rendered_pages, lastmod_overrides, redir
     if assets.is_dir():
         copytree(assets, output / "assets", ignore=ignored_asset_files, dirs_exist_ok=True)
 
-    write_sitemap(output, site, sources, rendered_pages, lastmod_overrides, redirects)
-    check_redirects(output, sources, redirects)
+    write_sitemap(output, site, sources, rendered_pages, lastmod_overrides, redirects, asset_pages)
+    check_redirects(output, sources + asset_pages, redirects)
 
 
 def check_output():
