@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.9
+
+- Builds now finish generating files before replacing `public/`. If replacement fails, the builder attempts to restore the previous output and reports the backup path if recovery fails.
+
 ## 0.1.8
 
 - Added advisory build-time warnings for images missing an alt attribute. Explicitly empty alt attributes remain valid for decorative images.
