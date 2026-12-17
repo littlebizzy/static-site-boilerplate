@@ -4,6 +4,10 @@ When the production HTTPS `url` is set in `site.json`, every `python3 build.py` 
 
 The sitemap includes the clean URLs of published HTML pages, including standalone HTML. It excludes drafts, the 404 page, redirect sources, pages marked `noindex`, and pages whose canonical URL points elsewhere.
 
+The builder uses the same ordered rules as the [redirect checker](redirects.md). The first matching 301, 302, 303, 307, or 308 rule excludes the URL. An omitted status defaults to 302. If a local 200 proxy matches first, a later wildcard cannot remove the page. A proxy does not create a new sitemap entry.
+
+Rules the builder rejects do not remove URLs. For example, `/* /index.html` produces a warning and leaves the sitemap intact. A warning about a missing destination on an otherwise accepted redirect does not cancel that redirect.
+
 ## Modification dates
 
 A fragment page can specify an explicit modification date in its front matter:
