@@ -2,7 +2,8 @@
 
 ## 0.1.10
 
-- Added advisory build-time warnings for duplicate redirect sources, missing local destinations, direct and two-rule redirect loops, and unnecessary redirect chains in `_redirects`.
+- Added advisory build-time warnings for duplicate redirect sources, missing local destinations, direct and two-rule loops, redirect chains, and conflicts with automatic HTML redirects.
+- Redirect checks now recognize omitted status codes as 302 and distinguish local 200 proxies from redirects. Link checks and sitemap filtering ignore unsupported conditional rules.
 
 ## 0.1.9
 
