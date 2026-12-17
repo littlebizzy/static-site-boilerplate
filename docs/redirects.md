@@ -30,13 +30,13 @@ Keep static rules first. The checker allows up to 2,000 initial static rules. Th
 
 ## HTML destinations
 
-With the default `auto-trailing-slash` setting, link to `/file` for `file.html` and `/folder/` for `folder/index.html`. The build recognizes alternate paths such as `/file/`, `/folder.html`, and `/folder/index.html` and warns when a redirect points to one. For example, `/file /file/ 301` can loop because automatic HTML handling sends `/file/` back to `/file`. A matching rule for the destination takes precedence over automatic HTML handling. The checker maps folder aliases directly to the folder URL, so `/folder.html` leads to `/folder/`.
+With the default `auto-trailing-slash` setting, link to `/file` for `file.html` and `/folder/` for `folder/index.html`. The build recognizes alternate paths such as `/file/`, `/folder.html`, and `/folder/index.html` and warns when a redirect points to one. For example, `/file /file/ 301` can loop because automatic HTML handling sends `/file/` back to `/file`. A matching rule for the destination takes precedence over automatic HTML handling. The checker maps folder aliases directly to the folder URL, so `/folder.html` leads to `/folder/`. It also recognizes clean paths for published HTML under `assets/`, including `/assets/help` for `assets/help.html` and `/assets/help/` for `assets/help/index.html`.
 
 Avoid pointing sources ending in `/` or `/*` at a local path ending in `/index` or `/index.html`. With the supplied HTML settings, the SDK rejects these rules. The builder warns and ignores them when checking links and filtering the sitemap.
 
 ## Local proxies
 
-A rule such as `/alias /file 200` serves local content at `/alias` without redirecting the browser. A redirect can point to that proxy. The builder checks fixed proxy targets against staged files and clean HTML paths without applying a second rule to the internal lookup. Use the canonical target because automatic HTML handling can still redirect the browser. A proxy alone does not exclude a published page from the sitemap.
+A rule such as `/alias /file 200` serves local content at `/alias` without redirecting the browser. A redirect can point to that proxy. The builder checks fixed proxy targets against staged files and clean HTML paths without applying a second rule to the internal lookup. Use the canonical target because automatic HTML handling can still redirect the browser. For an existing page with a fixed proxy, [sitemap eligibility](sitemaps.md) depends on the HTML served at the target. An absent target or one that sends the browser to another URL disqualifies the page.
 
 ## Build warnings
 
