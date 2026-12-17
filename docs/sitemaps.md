@@ -2,9 +2,13 @@
 
 When the production HTTPS `url` is set in `site.json`, every `python3 build.py` run generates `public/sitemap.xml` automatically by default. Leave the URL empty for the unconfigured starter; a sitemap cannot contain valid absolute URLs without a domain.
 
-The sitemap includes the clean URLs of published HTML pages, including standalone HTML. It excludes drafts, the 404 page, redirect sources, pages marked `noindex`, and pages whose canonical URL points elsewhere.
+The sitemap uses the same encoded paths as generated canonical links and redirect checks. For example, `guide(1)!.html` produces `/guide(1)!` and `a+b.html` produces `/a%2Bb`. Both fragment and standalone pages are eligible. The sitemap excludes drafts, the 404 page, redirect sources, pages marked `noindex`, and pages whose canonical URL points elsewhere.
 
-The builder uses the same ordered rules as the [redirect checker](redirects.md). The first matching 301, 302, 303, 307, or 308 rule excludes the URL. An omitted status defaults to 302. If a local 200 proxy matches first, a later wildcard cannot remove the page. A proxy does not create a new sitemap entry.
+The builder uses the same ordered rules as the [redirect checker](redirects.md). The first matching 301, 302, 303, 307, or 308 rule excludes the URL. An omitted status defaults to 302.
+
+A local 200 proxy takes precedence over later rules and never creates a new sitemap entry. For a fixed target, the builder checks the HTML that the proxy serves without following a second rule. The original URL is eligible only if the target is a published HTML page at its clean path, allows indexing, and has no canonical pointing away from the original URL. Missing targets, HTML aliases that redirect, and the root 404 page are excluded.
+
+For example, with `/legacy /guide 200`, a canonical pointing to `/guide` on the served page excludes `/legacy`. If eligible, the entry uses the target page's recorded modification date. A dynamic destination such as `/guide/:splat` cannot be checked this way, so the original page's metadata still applies.
 
 Rules the builder rejects do not remove URLs. For example, `/* /index.html` produces a warning and leaves the sitemap intact. A warning about a missing destination on an otherwise accepted redirect does not cancel that redirect.
 
