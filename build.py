@@ -7,9 +7,10 @@ from html.parser import HTMLParser
 from json import loads
 from pathlib import Path
 from posixpath import normpath
-from re import compile, escape, finditer, search
+from re import compile, escape, finditer, search, sub
 from shutil import copy2, copytree, rmtree
 from tempfile import TemporaryDirectory, mkdtemp
+from typing import NamedTuple, Optional
 from urllib.parse import quote, unquote, urlsplit, urljoin, urlunsplit
 
 
@@ -250,156 +251,184 @@ class LinkParser(HTMLParser):
             self.assets.append((self.getpos()[0], attributes["href"]))
 
 
-def redirect_rules(warn=False):
-    """Read local redirects and proxies. Report unsupported syntax once per build."""
-    redirects = ROOT / "_redirects"
-    if not redirects.is_file():
-        return
-    for line, text in enumerate(redirects.read_text(encoding="utf-8").splitlines(), 1):
-        fields = text.split()
-        if not fields or fields[0].startswith("#"):
-            continue
-        if len(fields) not in (2, 3):
-            if warn:
-                print(f"Warning: _redirects:{line}: expected source destination [status], ignoring rule")
-            continue
-        source, destination = fields[:2]
-        status = fields[2] if len(fields) == 3 else "302"
-        if not source.startswith("/") or source.startswith("//"):
-            continue
-        if source.count("*") > 1:
-            if warn:
-                print(f"Warning: _redirects:{line}: multiple splats in source, ignoring rule")
-            continue
-        if status == "200":
-            if not destination.startswith("/") or destination.startswith("//"):
-                if warn:
-                    print(f"Warning: _redirects:{line}: proxy destination must be local, ignoring rule")
+REDIRECT_TOKEN = compile(r"\*|:[A-Za-z][A-Za-z0-9_]*")
+
+
+def redirect_path(value):
+    """Compare URL paths in encoded form, preserving case and trailing slashes."""
+    path = value.split("#", 1)[0].split("?", 1)[0]
+    return quote(path, safe="/%:@!$&'()*+,;=[]")
+
+
+class RedirectRule(NamedTuple):
+    line: int
+    source: str
+    target: Optional[str]
+    status: str
+
+
+class Redirects:
+    """Keep the static prefix indexed and all subsequent rules in file order."""
+
+    def __init__(self):
+        self.rules = {}
+        self.static = {}
+        self.ordered = []
+        path = ROOT / "_redirects"
+        if not path.is_file():
+            return
+        static_count = dynamic_count = 0
+        for line, text in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            text = text.strip()
+            if not text or text.startswith("#"):
                 continue
-        elif status not in {"301", "302", "303", "307", "308"}:
-            if warn:
-                print(f"Warning: _redirects:{line}: unsupported status or condition, ignoring rule")
-            continue
-        yield line, source, destination, status
+            prefix = f"Warning: _redirects:{line}:"
+            if len(text) > 2000:
+                print(f"{prefix} rule exceeds parser length limit, ignoring rule")
+                continue
+            if len(text) > 1000:
+                print(f"{prefix} rule exceeds the documented 1,000-character limit")
+            # Whitespace before # starts a comment. Keep destination fragments.
+            fields = sub(r"\s+#.*$", "", text).split()
+            if len(fields) not in (2, 3):
+                print(f"{prefix} expected source destination [status], ignoring rule")
+                continue
+            source, destination = fields[:2]
+            status = fields[2] if len(fields) == 3 else "302"
+            if source.startswith(("https://", "//")):
+                print(f"{prefix} expected a local source, ignoring rule")
+                continue
+            source = redirect_path("/" + source.lstrip("/"))
+            tokens = list(REDIRECT_TOKEN.finditer(source))
+            if dynamic_count or tokens:
+                dynamic_count += 1
+                if dynamic_count > 100:
+                    print(f"{prefix} dynamic rule limit reached, ignoring remaining rules")
+                    break
+            else:
+                static_count += 1
+                if static_count > 2000:
+                    print(f"{prefix} static rule limit reached, ignoring rule")
+                    continue
 
+            names = ["splat" if m[0] == "*" else m[0][1:] for m in tokens]
+            if len(names) != len(set(names)):
+                print(f"{prefix} repeated placeholder or splat, ignoring rule")
+                continue
+            if status not in {"200", "301", "302", "303", "307", "308"}:
+                print(f"{prefix} unsupported status or condition, ignoring rule")
+                continue
+            local = destination.startswith("/") and not destination.startswith("//")
+            if not local and (status == "200" or not search(r"^https://[^/]+", destination)):
+                print(f"{prefix} invalid destination for status {status}, ignoring rule")
+                continue
+            if local and source.endswith(("/", "/*")) and destination.endswith(("/index", "/index.html")):
+                print(f"{prefix} index target rejected under automatic HTML handling, ignoring rule")
+                continue
+            if source in self.rules:
+                first = self.rules[source].line
+                print(f"{prefix} duplicate redirect source {source} (first on line {first})")
+                continue
 
-def redirect_sources():
-    patterns = []
-    for _, source, _, status in redirect_rules():
-        if source.endswith("/*"):
-            patterns.append((compile(escape(source[:-1]) + ".*"), status))
-        elif "*" not in source and ":" not in source:
-            patterns.append((compile(escape(source)), status))
-    return patterns
+            target = redirect_path(destination) if local else None
+            if target and REDIRECT_TOKEN.search(target):
+                target = None
+            rule = RedirectRule(line, source, target, status)
+            self.rules[source] = rule
+            if not dynamic_count:
+                self.static[source] = rule
+                continue
+            parts = []
+            start = 0
+            for token in tokens:
+                parts.append(escape(source[start:token.start()]))
+                parts.append(".*" if token[0] == "*" else "[^/]+")
+                start = token.end()
+            parts.append(escape(source[start:]))
+            self.ordered.append((compile("".join(parts)), rule))
 
-
-def redirect_status(path, patterns):
-    for pattern, status in patterns:
-        if pattern.fullmatch(path):
-            return status
-    return None
-
-
-def fixed_redirect_path(destination):
-    """Only compare literal root-relative paths, without queries or fragments."""
-    path = destination.split("#", 1)[0].split("?", 1)[0]
-    if path.startswith("/") and not path.startswith("//") and "*" not in path and ":" not in path:
-        return path
-    return None
+    def match(self, path):
+        path = redirect_path(path)
+        if path in self.static:
+            return self.static[path]
+        for pattern, rule in self.ordered:
+            if pattern.fullmatch(path):
+                return rule
+        return None
 
 
 def html_redirects(sources):
-    """Map HTML aliases to the next path under auto-trailing-slash."""
+    """Resolve HTML aliases directly to their auto-trailing-slash destinations."""
     aliases = {}
     for source in sources:
         route = route_for(source)
         if route == ".":
             aliases["/index"] = aliases["/index.html"] = "/"
             continue
-        path = "/" + route
-        aliases[path + ".html"] = path
-        aliases[path + "/index"] = aliases[path + "/index.html"] = path
-        if source.name == "index.html":
-            aliases[path] = path + "/"
-        else:
-            aliases[path + "/"] = path
+        path = "/" + quote(route)
+        canonical = path + "/" if source.name == "index.html" else path
+        for alias in (path, path + "/", path + ".html", path + "/index", path + "/index.html"):
+            if alias != canonical:
+                aliases[alias] = canonical
     return aliases
 
 
-def check_redirects(output, sources):
-    rules = {}
-    dynamic = []
-    for line, source, destination, status in redirect_rules(warn=True):
-        if source in rules:
-            print(f"Warning: _redirects:{line}: duplicate redirect source {source} (first on line {rules[source][0]})")
-            continue
-        # Proxies accept incoming links but do not start a redirect hop.
-        target = None if status == "200" else fixed_redirect_path(destination)
-        rules[source] = (line, target)
-        if "*" in source or ":" in source:
-            # Avoid guessing which rule wins where a dynamic source could match.
-            parts = []
-            start = 0
-            for token in finditer(r"\*|:[A-Za-z]\w*", source):
-                parts.append(escape(source[start:token.start()]))
-                parts.append(".*" if token.group() == "*" else "[^/]+")
-                start = token.end()
-            parts.append(escape(source[start:]))
-            dynamic.append((line, compile("".join(parts))))
-
-    if not rules:
+def check_redirects(output, sources, redirects):
+    if not redirects.rules:
         return
-
-    def matches_dynamic(path):
-        # An exact rule takes precedence over later wildcard and placeholder rules.
-        for number, pattern in dynamic:
-            if path in rules and number >= rules[path][0]:
-                break
-            if pattern.fullmatch(path):
-                return True
-        return False
-
+    aliases = html_redirects(sources)
     paths = {
-        "/" + path.relative_to(output).as_posix()
+        "/" + quote(path.relative_to(output).as_posix())
         for path in output.rglob("*")
         if path.is_file() and path.name not in {"_headers", "_redirects"}
     }
-    aliases = html_redirects(sources)
-    paths.update(aliases)
     paths.update(aliases.values())
 
-    for source, (line, target) in rules.items():
-        if target is None or matches_dynamic(source) or matches_dynamic(target):
+    def resolve(rule):
+        # Proxies look up assets directly. HTML handling may still redirect the browser.
+        if rule.status != "200":
+            match = redirects.match(rule.target)
+            if match:
+                return match, rule.target
+        canonical = aliases.get(rule.target)
+        if canonical:
+            return redirects.match(canonical), canonical
+        return None, rule.target
+
+    for rule in redirects.rules.values():
+        line, source, target, status = rule
+        if not target or (not REDIRECT_TOKEN.search(source) and redirects.match(source) != rule):
             continue
         prefix = f"Warning: _redirects:{line}:"
-        if target not in rules:
-            path = unquote(target)
-            if path in aliases:
-                # A folder alias can take two hops, e.g. /docs.html -> /docs -> /docs/.
-                next_path = aliases[path]
-                if next_path in aliases and next_path not in rules and not matches_dynamic(next_path):
-                    next_path = aliases[next_path]
-                if next_path == unquote(source):
-                    print(f"{prefix} automatic HTML redirect loop: {target} redirects back to {source}")
-                else:
-                    print(f"{prefix} noncanonical HTML destination {target} for {source}, redirects to {quote(next_path)}")
-            elif path not in paths:
-                print(f"{prefix} missing local destination {target} for {source}")
+        following, path = resolve(rule)
+        if following == rule:
+            if path != target:
+                print(f"{prefix} automatic HTML redirect loop: {target} redirects back to {path}")
+            else:
+                print(f"{prefix} direct redirect loop at {target}")
             continue
-        if "*" in source or ":" in source:
-            continue
-        next_line, final = rules[target]
-        if target == source:
-            print(f"{prefix} direct redirect loop at {source}")
-        elif final == source:
-            if line < next_line:
-                print(f"{prefix} two-rule redirect loop {source} -> {target} -> {source} (line {next_line})")
-        elif final and final not in rules and not matches_dynamic(final) and unquote(final) in paths:
-            print(f"{prefix} redirect chain {source} -> {target} -> {final} (line {next_line})")
+        if following and following.target:
+            next_rule, final = resolve(following)
+            if next_rule == rule:
+                if line < following.line:
+                    print(f"{prefix} two-rule redirect loop with line {following.line}: {source} -> {path} -> {final}")
+                continue
+            if status != "200" and following.status != "200" and not next_rule and final in paths:
+                print(f"{prefix} redirect chain {source} -> {path} -> {final} (line {following.line})")
+                continue
+        if path != target:
+            print(f"{prefix} noncanonical HTML destination {target} for {source}, redirects to {path}")
+        elif not following and target not in paths:
+            print(f"{prefix} missing local destination {target} for {source}")
 
 
-def check_asset(target, source, line, href, errors):
-    """Check a deployed /assets/ path; return whether it is an asset reference."""
+def check_asset(target, source, line, href, errors, redirects, request_path):
+    """Resolve routing before checking the physical file."""
+    rule = redirects.match(request_path)
+    if rule:
+        if rule.status != "200":
+            errors.append(f"{source.relative_to(ROOT)}:{line}: {href} (redirect source; link directly to the final destination)")
+        return True
     relative = target.lstrip("/")
     if relative.startswith("assets/"):
         assets_root = ROOT / "assets"
@@ -415,7 +444,7 @@ def check_asset(target, source, line, href, errors):
     return True
 
 
-def check_css_assets(errors):
+def check_css_assets(errors, redirects):
     """Check simple CSS url() references relative to each stylesheet."""
     assets = ROOT / "assets"
     if not assets.is_dir():
@@ -443,13 +472,12 @@ def check_css_assets(errors):
             base = "/" + source.relative_to(ROOT).parent.as_posix() + "/"
             target = normpath(path if path.startswith("/") else base + path)
             line = css.count("\n", 0, match.start()) + 1
-            check_asset(target, source, line, href, errors)
+            check_asset(target, source, line, href, errors, redirects, urljoin(base, url.path))
 
 
-def check_internal_links(sources, rendered_pages, site):
+def check_internal_links(sources, rendered_pages, site, redirects):
     routes = {route_for(source): urlsplit(published_url(source, site)).path for source in sources}
     host = urlsplit(site['url']).netloc.lower()
-    redirects = redirect_sources()
     errors = []
     parsed = {}
     targets = {}
@@ -480,7 +508,7 @@ def check_internal_links(sources, rendered_pages, site):
             if "\\" in path or "\x00" in path:
                 continue
             target = normpath(path if path.startswith("/") else base + path)
-            check_asset(target, source, line, href, errors)
+            check_asset(target, source, line, href, errors, redirects, urljoin(base, url.path))
         for line, href in parser.links:
             try:
                 url = urlsplit(href.strip())
@@ -500,11 +528,7 @@ def check_internal_links(sources, rendered_pages, site):
             target = normpath(unquote(resolved))
             actual = target + "/" if resolved.endswith("/") and target != "/" else target
             location = f"{source.relative_to(ROOT)}:{line}: {href}"
-            status = redirect_status(actual, redirects)
-            if status == "200" or check_asset(target, source, line, href, errors):
-                continue
-            if status:
-                errors.append(f"{location} (redirect source; link directly to the final destination)")
+            if check_asset(target, source, line, href, errors, redirects, resolved):
                 continue
             route = target.lstrip("/") or "."
             if route == "index.html" or route.endswith("/index.html"):
@@ -521,7 +545,7 @@ def check_internal_links(sources, rendered_pages, site):
                 errors.append(f"{location} (noncanonical page path; use {suggestion})")
             if fragment and fragment.lower() != "top" and fragment not in targets[route]:
                 errors.append(f"{location} (missing fragment target)")
-    check_css_assets(errors)
+    check_css_assets(errors, redirects)
     if errors:
         print(f"Warning: {len(errors)} local reference issue(s) (build continues):\n" + "\n".join(errors))
 
@@ -573,18 +597,18 @@ def read_standalone_lastmod(source):
     return lastmod
 
 
-def write_sitemap(output, site, sources, rendered_pages, lastmod_overrides):
+def write_sitemap(output, site, sources, rendered_pages, lastmod_overrides, redirects):
     if not site["url"]:
         return
 
-    redirects = redirect_sources()
     entries = []
     missing_dates = 0
     for source in sources:
         if source.relative_to(ROOT) == Path("404.html"):
             continue
         url = published_url(source, site)
-        if redirect_status(urlsplit(url).path, redirects) not in (None, "200"):
+        rule = redirects.match(urlsplit(url).path)
+        if rule and rule.status != "200":
             continue
         parser = SitemapParser()
         parser.feed(rendered_pages.get(source) or source.read_text(encoding="utf-8"))
@@ -624,19 +648,20 @@ def main():
             lastmod = read_standalone_lastmod(source)
             if lastmod:
                 lastmod_overrides[source] = lastmod
-    check_internal_links(sources, rendered_pages, site)
+    redirects = Redirects()
+    check_internal_links(sources, rendered_pages, site, redirects)
 
     check_output()
     with TemporaryDirectory(prefix=".build-", dir=ROOT) as directory:
         staging = Path(directory) / "public"
         staging.mkdir()
-        build_output(staging, site, sources, rendered_pages, lastmod_overrides)
+        build_output(staging, site, sources, rendered_pages, lastmod_overrides, redirects)
         replace_output(staging)
 
     print("Static files copied to public/")
 
 
-def build_output(output, site, sources, rendered_pages, lastmod_overrides):
+def build_output(output, site, sources, rendered_pages, lastmod_overrides, redirects):
     for name in STATIC_FILES:
         source = ROOT / name
         if source.is_file():
@@ -663,8 +688,8 @@ def build_output(output, site, sources, rendered_pages, lastmod_overrides):
     if assets.is_dir():
         copytree(assets, output / "assets", ignore=ignored_asset_files, dirs_exist_ok=True)
 
-    write_sitemap(output, site, sources, rendered_pages, lastmod_overrides)
-    check_redirects(output, sources)
+    write_sitemap(output, site, sources, rendered_pages, lastmod_overrides, redirects)
+    check_redirects(output, sources, redirects)
 
 
 def check_output():
