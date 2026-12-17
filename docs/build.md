@@ -22,7 +22,8 @@ When `site.json` has a production URL, fragment pages automatically receive cano
 6. Copies `_headers`, `_redirects`, and `robots.txt` when present.
 7. Copies the optional `assets/` directory and supported root-level static files (`.ico`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webmanifest`, `.xml`, `.txt`, `.pdf`, `.css`, `.js`), excluding files and directories within `assets/` whose names begin with `_` or `.`.
 8. Generates `sitemap.xml` in the staged output by default for published indexable pages when `site.json` has a production URL. An optional `sitemap_filename` setting changes the output filename without editing `build.py`. Modification dates require explicit fragment front matter or a standalone HTML `<meta name="last-modified">` tag; dates are not inferred from Git history or build time.
-9. Replaces `public/` with the completed directory. Files removed from the source do not linger in the new build.
+9. Checks `_redirects` against the staged pages and files. Duplicate sources, missing local destinations, direct and two-rule loops, and redirect chains produce advisory warnings with line numbers. See [Redirects](redirects.md) for examples and limitations.
+10. Replaces `public/` with the completed directory. Files removed from the source do not linger in the new build.
 
 ## Build recovery
 
@@ -38,7 +39,7 @@ Both absolute links such as `/about/` and relative links such as `../about/` are
 
 Fragment links such as `#overview` and `/about/#team` are checked against HTML IDs and legacy named anchors (`<a name="...">`) in the destination page, including shared templates in assembled pages. Each page is parsed once before links are validated. Fragment identifiers are percent-decoded and matched case-sensitively. Empty fragments and the special target `#top` (case-insensitive) are accepted; browser text-fragment directives are ignored. Noncanonical page links can produce both a canonical path warning and a missing fragment target warning. Fragment checks are skipped for missing pages, redirect sources, and assets.
 
-The check ignores external URLs, query strings on otherwise valid URLs, and non-HTML paths outside `/assets/` or the supported root-level static file types. It does not fetch remote URLs or inspect JavaScript-generated links. Anchor targets created dynamically by JavaScript may produce false warnings. The check recognizes redirect source paths but does not verify that a redirect's destination exists or that the redirect will work after deployment. Warnings are advisory because custom routing or future content can produce false positives; conflicting HTML routes and invalid or missing template requirements still stop the build. Prefer linking directly to the final page when practical. The checker never rewrites links or creates redirects.
+The check ignores external URLs, query strings on otherwise valid URLs, and non-HTML paths outside `/assets/` or the supported root-level static file types. It does not fetch remote URLs or inspect JavaScript-generated links. Anchor targets created dynamically by JavaScript may produce false warnings. The link check recognizes redirect sources. A separate check validates fixed local redirect destinations after generation. Neither check verifies live routing. Warnings are advisory because custom routing or future content can produce false positives; conflicting HTML routes and invalid or missing template requirements still stop the build. Prefer linking directly to the final page when practical. The checker never rewrites links or creates redirects.
 
 ## Duplicate HTML ID checks
 
