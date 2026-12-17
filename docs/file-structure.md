@@ -13,6 +13,8 @@
 | `assets/` | Optional images, stylesheets, scripts, and other static files. |
 | `drafts/` | Unpublished content; HTML in folders named `drafts` is excluded at any depth. |
 | `templates/` | Shared base, head, header, and footer for fragment pages; not published directly. |
+| `.build-*/` | Temporary staging directory for a new build. Its leading dot excludes it from publication. |
+| `.backup-*/` | Holds the previous output during replacement. Its leading dot excludes it from publication. If restoration fails, recover the saved `public/` from this directory. |
 | `public/` | Generated deployment directory; do not edit files here directly. |
 | `docs/` | Project documentation; not copied into the deployed site. |
 
