@@ -257,9 +257,10 @@ def redirect_rules():
         return
     for line, text in enumerate(redirects.read_text(encoding="utf-8").splitlines(), 1):
         fields = text.split()
-        if len(fields) < 3 or fields[0].startswith("#"):
+        if len(fields) < 2 or fields[0].startswith("#"):
             continue
-        source, destination, status = fields[:3]
+        source, destination = fields[:2]
+        status = fields[2] if len(fields) > 2 else "302"
         if source.startswith("/") and status in {"301", "302", "303", "307", "308"}:
             yield line, source, destination
 
@@ -296,13 +297,19 @@ def check_redirects(output, sources):
             # Avoid guessing which rule wins where a dynamic source could match.
             parts = ["[^/]+" if part.startswith(":") else escape(part).replace(r"\*", ".*")
                      for part in source.split("/")]
-            dynamic.append(compile("/".join(parts)))
+            dynamic.append((line, compile("/".join(parts))))
 
     if not rules:
         return
 
     def matches_dynamic(path):
-        return any(pattern.fullmatch(path) for pattern in dynamic)
+        # An exact rule takes precedence over later wildcard and placeholder rules.
+        for number, pattern in dynamic:
+            if path in rules and number >= rules[path][0]:
+                break
+            if pattern.fullmatch(path):
+                return True
+        return False
 
     paths = {
         "/" + path.relative_to(output).as_posix()
@@ -317,14 +324,14 @@ def check_redirects(output, sources):
             paths.update(("/" + route, "/" + route + "/"))
 
     for source, (line, target) in rules.items():
-        if target is None or matches_dynamic(target):
+        if target is None or matches_dynamic(source) or matches_dynamic(target):
             continue
         prefix = f"Warning: _redirects:{line}:"
         if target not in rules:
             if unquote(target) not in paths:
                 print(f"{prefix} missing local destination {target} for {source}")
             continue
-        if "*" in source or ":" in source or matches_dynamic(source):
+        if "*" in source or ":" in source:
             continue
         next_line, final = rules[target]
         if target == source:
