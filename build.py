@@ -9,6 +9,7 @@ from pathlib import Path
 from posixpath import normpath
 from re import compile, escape, finditer, search
 from shutil import copy2, copytree, rmtree
+from tempfile import TemporaryDirectory, mkdtemp
 from urllib.parse import quote, unquote, urlsplit, urljoin, urlunsplit
 
 
@@ -442,7 +443,7 @@ def read_standalone_lastmod(source):
     return lastmod
 
 
-def write_sitemap(site, sources, rendered_pages, lastmod_overrides):
+def write_sitemap(output, site, sources, rendered_pages, lastmod_overrides):
     if not site["url"]:
         return
 
@@ -470,7 +471,7 @@ def write_sitemap(site, sources, rendered_pages, lastmod_overrides):
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
     xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     xml += "\n".join(entries) + ("\n" if entries else "") + "</urlset>\n"
-    (OUTPUT / site["sitemap_filename"]).write_text(xml, encoding="utf-8")
+    (output / site["sitemap_filename"]).write_text(xml, encoding="utf-8")
     print(f"Generated {site['sitemap_filename']} with {len(entries)} URL(s)")
     if missing_dates:
         print(f"Note: <lastmod> omitted for {missing_dates} URL(s) without an explicit date")
@@ -495,16 +496,21 @@ def main():
                 lastmod_overrides[source] = lastmod
     check_internal_links(sources, rendered_pages, site)
 
-    if OUTPUT.is_symlink():
-        raise RuntimeError("Refusing to clean a symlinked public/ directory")
-    if OUTPUT.exists():
-        rmtree(OUTPUT)
-    OUTPUT.mkdir()
+    check_output()
+    with TemporaryDirectory(prefix=".build-", dir=ROOT) as directory:
+        staging = Path(directory) / "public"
+        staging.mkdir()
+        build_output(staging, site, sources, rendered_pages, lastmod_overrides)
+        replace_output(staging)
 
+    print("Static files copied to public/")
+
+
+def build_output(output, site, sources, rendered_pages, lastmod_overrides):
     for name in STATIC_FILES:
         source = ROOT / name
         if source.is_file():
-            copy2(source, OUTPUT / name)
+            copy2(source, output / name)
 
     for source in ROOT.iterdir():
         if (
@@ -513,10 +519,10 @@ def main():
             and source.suffix.lower() in ROOT_ASSET_EXTENSIONS
             and not unpublished_filename(source.name)
         ):
-            copy2(source, OUTPUT / source.name)
+            copy2(source, output / source.name)
 
     for source in sources:
-        destination = OUTPUT / source.relative_to(ROOT)
+        destination = output / source.relative_to(ROOT)
         destination.parent.mkdir(parents=True, exist_ok=True)
         if source in rendered_pages:
             destination.write_text(rendered_pages[source], encoding="utf-8")
@@ -525,11 +531,42 @@ def main():
 
     assets = ROOT / "assets"
     if assets.is_dir():
-        copytree(assets, OUTPUT / "assets", ignore=ignored_asset_files, dirs_exist_ok=True)
+        copytree(assets, output / "assets", ignore=ignored_asset_files, dirs_exist_ok=True)
 
-    write_sitemap(site, sources, rendered_pages, lastmod_overrides)
+    write_sitemap(output, site, sources, rendered_pages, lastmod_overrides)
 
-    print("Static files copied to public/")
+
+def check_output():
+    if OUTPUT.is_symlink() or (OUTPUT.exists() and not OUTPUT.is_dir()):
+        raise RuntimeError("Refusing to replace a symlink or non-directory at public/")
+
+
+def replace_output(staging):
+    check_output()
+    if not OUTPUT.exists():
+        staging.rename(OUTPUT)
+        return
+
+    # Keep the backup outside automatic cleanup in case restoration fails.
+    backup = Path(mkdtemp(prefix=".backup-", dir=ROOT))
+    previous = backup / "public"
+    try:
+        OUTPUT.rename(previous)
+    except OSError:
+        backup.rmdir()
+        raise
+
+    try:
+        staging.rename(OUTPUT)
+    except OSError:
+        try:
+            previous.rename(OUTPUT)
+        except OSError as exc:
+            raise RuntimeError(f"Could not restore public/. Previous build saved at {previous}") from exc
+        backup.rmdir()
+        raise
+
+    rmtree(backup)
 
 
 if __name__ == "__main__":
