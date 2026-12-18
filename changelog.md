@@ -6,7 +6,6 @@
 - Added advisory warnings for duplicate redirect sources, missing local destinations, redirect loops and chains, and conflicts with automatic HTML redirects.
 - Aligned redirect validation with Cloudflare static asset routing, HTML aliases, and fixed 200 proxy behavior. Sitemap eligibility now respects effective redirects and served-page indexing metadata.
 - Standardized URL encoding across canonical links, sitemaps, and redirect checks. Internal link validation now recognizes generated sitemaps, HTML asset paths, and empty link attributes.
-- Expanded regression coverage for redirect precedence, staged sitemaps, encoded URLs, asset validation, and fixed proxy destinations.
 
 ## 0.1.9
 
