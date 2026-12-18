@@ -1,10 +1,12 @@
 # Changelog
 
-## 0.1.10
+## 0.2.0
 
-- Added advisory build-time warnings for duplicate redirect sources, missing local destinations, direct and two-rule loops, redirect chains, and conflicts with automatic HTML redirects.
-- Link checks and sitemap generation now share ordered redirect rules, including wildcards, named placeholders, inline comments, and the default 302 status. Rejected rules do not remove sitemap entries. Fixed local 200 proxies use the served page’s indexing metadata.
-- Aligned URL encoding across canonical links, sitemaps, and redirect checks. Link checks recognize generated sitemaps and HTML asset paths and tolerate empty link attributes.
+- Unified redirect parsing, normalization, matching, and validation across build stages, including ordered rules, wildcards, named placeholders, inline comments, and default 302 responses.
+- Added advisory warnings for duplicate redirect sources, missing local destinations, redirect loops and chains, and conflicts with automatic HTML redirects.
+- Aligned redirect validation with Cloudflare static asset routing, HTML aliases, and fixed 200 proxy behavior. Sitemap eligibility now respects effective redirects and served-page indexing metadata.
+- Standardized URL encoding across canonical links, sitemaps, and redirect checks. Internal link validation now recognizes generated sitemaps, HTML asset paths, and empty link attributes.
+- Expanded regression coverage for redirect precedence, staged sitemaps, encoded URLs, asset validation, and fixed proxy destinations.
 
 ## 0.1.9
 
