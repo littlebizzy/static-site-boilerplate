@@ -19,7 +19,7 @@ OUTPUT = ROOT / "public"
 STATIC_FILES = ("_headers", "_redirects", "robots.txt")
 UNPUBLISHED_FOLDERS = {"drafts", "templates"}
 EXCLUDED_DIRS = {"assets", "docs", "public"} | UNPUBLISHED_FOLDERS
-ROOT_ASSET_EXTENSIONS = {".ico", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webmanifest", ".xml", ".txt", ".pdf", ".css", ".js"}
+ROOT_ASSET_EXTENSIONS = {".ico", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".webmanifest", ".xml", ".txt", ".pdf", ".css", ".js"}
 SITEMAP_FILENAME_PATTERN = compile(r"[a-z0-9]{12}\.xml")
 
 
@@ -255,6 +255,8 @@ class LinkParser(HTMLParser):
                 self.assets.append((self.getpos()[0], url))
         if tag.lower() in {"img", "script", "source", "video", "audio"} and attributes.get("src"):
             self.assets.append((self.getpos()[0], attributes["src"]))
+        if tag == "video" and attributes.get("poster"):
+            self.assets.append((self.getpos()[0], attributes["poster"]))
         if tag == "link" and attributes.get("href"):
             rel = (attributes.get("rel") or "").lower().split()
             if any(item in rel for item in ("stylesheet", "icon", "preload", "modulepreload", "manifest")):
@@ -487,14 +489,19 @@ def check_asset(target, source, line, href, errors, redirects, request_path, pla
     return True
 
 
-def check_css_assets(errors, redirects, planned):
+def check_css_assets(errors, redirects, planned, host):
     """Check simple CSS url() references relative to each stylesheet."""
     assets = ROOT / "assets"
-    if not assets.is_dir():
-        return
-    for source in sorted(assets.rglob("*.css")):
-        if unpublished_path(source.relative_to(assets)):
-            continue
+    stylesheets = [
+        path for path in ROOT.iterdir()
+        if path.is_file() and path.suffix.lower() == ".css" and not unpublished_filename(path.name)
+    ]
+    if assets.is_dir():
+        stylesheets.extend(
+            path for path in assets.rglob("*.css")
+            if path.is_file() and not unpublished_path(path.relative_to(assets))
+        )
+    for source in sorted(stylesheets):
         css = source.read_text(encoding="utf-8")
         # Consume comments and quoted strings before matching real url() tokens.
         tokens = r"""(?P<comment>/\*[\s\S]*?\*/)|(?P<url>url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]*))\s*\))|(?P<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
@@ -507,12 +514,13 @@ def check_css_assets(errors, redirects, planned):
             except ValueError:
                 errors.append(f"{source.relative_to(ROOT)}:{css.count(chr(10), 0, match.start()) + 1}: {href} (invalid asset URL)")
                 continue
-            if url.scheme or url.netloc or not url.path:
+            if url.scheme not in ("", "http", "https") or (url.netloc and url.netloc.lower() != host) or not url.path:
                 continue
             path = unquote(url.path)
             if "\\" in path or "\x00" in path:
                 continue
-            base = "/" + source.relative_to(ROOT).parent.as_posix() + "/"
+            parent = source.relative_to(ROOT).parent
+            base = "/" if parent == Path(".") else "/" + parent.as_posix() + "/"
             target = normpath(path if path.startswith("/") else base + path)
             line = css.count("\n", 0, match.start()) + 1
             check_asset(target, source, line, href, errors, redirects, urljoin(base, url.path), planned)
@@ -549,7 +557,7 @@ def check_internal_links(sources, rendered_pages, site, redirects, asset_pages):
             except ValueError:
                 errors.append(f"{source.relative_to(ROOT)}:{line}: {href} (invalid asset URL)")
                 continue
-            if url.scheme or url.netloc or not url.path:
+            if url.scheme not in ("", "http", "https") or (url.netloc and url.netloc.lower() != host) or not url.path:
                 continue
             path = unquote(url.path)
             if "\\" in path or "\x00" in path:
@@ -592,7 +600,7 @@ def check_internal_links(sources, rendered_pages, site, redirects, asset_pages):
                 errors.append(f"{location} (noncanonical page path; use {suggestion})")
             if fragment and fragment.lower() != "top" and fragment not in targets[route]:
                 errors.append(f"{location} (missing fragment target)")
-    check_css_assets(errors, redirects, planned)
+    check_css_assets(errors, redirects, planned, host)
     if errors:
         print(f"Warning: {len(errors)} local reference issue(s) (build continues):\n" + "\n".join(errors))
 
@@ -614,7 +622,7 @@ class SitemapParser(HTMLParser):
             name = (attributes.get("name") or "").lower()
             if name in {"robots", "googlebot"}:
                 directives = (attributes.get("content") or "").lower().split(",")
-                if any(directive.strip() == "noindex" for directive in directives):
+                if any(directive.strip() in {"noindex", "none"} for directive in directives):
                     self.noindex = True
             if self.in_head and name == "last-modified":
                 self.lastmod_dates.append(attributes.get("content") or "")
