@@ -2,7 +2,7 @@
 
 Store site images in `assets/` so `build.py` copies them to `public/assets/`.
 
-- **Formats:** Use JPEG for photographs, PNG for images needing lossless detail or transparency, SVG for icons and illustrations, and WebP when smaller files are useful and supported by your workflow.
+- **Formats:** Use JPEG for photographs, PNG for images needing lossless detail or transparency, SVG for icons and illustrations, and WebP or AVIF when smaller files are useful and supported by your workflow.
 - **Favicon:** Replace `assets/favicon.svg` with your site's icon. The shared `templates/head.html` links to it; if switching to PNG, update the link's path and MIME type. No `.ico` file is required.
 - **Names and alt text:** Use descriptive filenames and meaningful `alt` text for informative images. Use `alt=""` for purely decorative images.
 - **Dimensions:** Set `width` and `height` to reserve space and prevent layout shifts; CSS can still make images responsive.
