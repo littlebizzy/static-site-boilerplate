@@ -21,7 +21,7 @@ image: https://example.com/assets/share.png
 
 `title` and `lang` are required. `description`, `canonical`, `image`, `robots` (such as `noindex`), and `lastmod` (a valid `YYYY-MM-DD` date) are optional. The builder uses `templates/head.html` to create the HTML head and escapes metadata values. These are plain single-line `key: value` fields, not full YAML. The optional `lastmod` field supplies an explicit date in the generated sitemap; it does not produce an HTML meta tag or fall back to Git history. Use the date of the page's last significant content update.
 
-The shared `site.json` supplies `name`, `description`, and an optional HTTPS production `url`. Fragments can use `{{ site_name }}` or `{{ site_description }}` in metadata and page content; site-wide values are also available in shared header/footer templates. Page-specific values remain independent, so the site description is not automatically reused as every page's meta description. When a production URL is configured, the builder generates canonical URLs from fragment page routes unless a page specifies its own `canonical`. Without a configured URL or an explicit override, no canonical is generated. The 404 page is excluded from automatic canonicals; standalone HTML is unchanged.
+The shared `site.json` supplies `name`, `description`, and a required `url` field (an HTTPS production root URL or an empty string). Fragments can use `{{ site_name }}` or `{{ site_description }}` in metadata and page content; site-wide values are also available in shared header/footer templates. Page-specific values remain independent, so the site description is not automatically reused as every page's meta description. When a production URL is configured, the builder generates canonical URLs from fragment page routes unless a page specifies its own `canonical`. Without a configured URL or an explicit override, no canonical is generated. The 404 page is excluded from automatic canonicals; standalone HTML is unchanged.
 
 Open Graph tags are generated automatically: `og:title` uses `title`, `og:description` uses `description` when present, `og:url` uses the resolved canonical when present, and `og:type` defaults to `website`. The optional `image` field produces `og:image` only when supplied; use an absolute, publicly accessible image URL.
 
@@ -96,7 +96,7 @@ For genuine articles or blog posts, use appropriate `Article` or `BlogPosting` J
 
 ## Checks
 
-- **Indexing:** Search-indexable pages normally need no robots meta tag. Use `<meta name="robots" content="noindex">` where appropriate, and keep the URL crawlable.
+- **Indexing:** Search-indexable pages normally need no robots meta tag. Use `<meta name="robots" content="noindex">` where appropriate, and keep the URL crawlable. The sitemap also excludes pages using `none` (equivalent to `noindex, nofollow`).
 - **Sharing:** Use an absolute, publicly accessible image URL for `og:image` when provided; add platform-specific tags only when needed.
 - **Validation:** Inspect built HTML, test JSON-LD with [Google's Rich Results Test](https://search.google.com/test/rich-results) or [Schema Markup Validator](https://validator.schema.org/), and check social previews.
 
