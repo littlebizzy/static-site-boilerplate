@@ -52,7 +52,8 @@ def expand_site(value, site, html=False):
         replacement = site[key]
         if html:
             replacement = escape_html(replacement, quote=True)
-        value = value.replace("{{ site_" + key + " }}", replacement)
+        token = "{{ year }}" if key == "year" else "{{ site_" + key + " }}"
+        value = value.replace(token, replacement)
     return value
 
 
