@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copy or assemble static pages into the Cloudflare deployment directory."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 from html import escape as escape_html
 from html.parser import HTMLParser
 from json import loads
@@ -48,7 +48,7 @@ def load_site():
 
 
 def expand_site(value, site, html=False):
-    for key in ("name", "description"):
+    for key in ("name", "description", "year"):
         replacement = site[key]
         if html:
             replacement = escape_html(replacement, quote=True)
@@ -699,6 +699,7 @@ def write_sitemap(output, site, sources, rendered_pages, lastmod_overrides, redi
 
 def main():
     site = load_site()
+    site["year"] = str(datetime.now(timezone.utc).year)
     sources = html_sources()
     check_conflicts(sources)
     rendered_pages = {}
