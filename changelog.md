@@ -4,7 +4,6 @@
 
 - Added a `{{ year }}` template variable using the UTC year calculated once per build.
 - Updated the default shared footer to show the copyright symbol, build year, and site name from `site.json`.
-- Documented the automatic copyright footer and its build-time behavior.
 
 ## 0.2.1
 
