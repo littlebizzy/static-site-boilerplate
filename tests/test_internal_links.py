@@ -135,6 +135,53 @@ class InternalLinkTests(unittest.TestCase):
                     build.check_internal_links([page], {page: html}, site, build.Redirects(), [])
                 self.assertEqual(output.getvalue().count("missing local asset"), int(not enabled))
 
+    def test_asset_urls_posters_and_root_css(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(build, "ROOT", Path(directory)):
+            root = build.ROOT
+            (root / "assets").mkdir()
+            (root / "cover.webp").touch()
+            (root / "assets/cover.avif").touch()
+            (root / "style.css").write_text(
+                "a { background: url(cover.webp) }\n"
+                "b { background: url(missing.avif) }\n"
+                "c { background: url(https://example.com/assets/css-missing.png) }\n"
+                "d { background: url(https://other.example/assets/external.png) }", encoding="utf-8"
+            )
+            (root / "_private.css").write_text("a { background: url(private.webp) }", encoding="utf-8")
+            (root / "assets/style.css").write_text(
+                "a { background: url(//example.com/assets/nested-missing.png) }", encoding="utf-8"
+            )
+            (root / "_redirects").write_text("/assets/old.png /cover.webp 301\n", encoding="utf-8")
+            page = root / "index.html"
+            html = """<img src="https://EXAMPLE.com/cover.webp" alt="">
+<img src="//example.com/assets/cover.avif" alt="">
+<img src="https://example.com/assets/missing.png" alt="">
+<img srcset="//example.com/assets/missing-2x.png 2x" alt="">
+<script src="https://example.com/assets/missing.js"></script>
+<link rel="stylesheet" href="https://example.com/style.css">
+<video poster="/assets/missing-poster.jpg"></video>
+<video poster="https://example.com/assets/old.png"></video>
+<video poster="https://other.example/assets/external-poster.jpg"></video>
+<img src="data:image/gif;base64,abc" alt="">
+"""
+            output = io.StringIO()
+            with redirect_stdout(output):
+                build.check_internal_links([page], {page: html}, {"url": "https://example.com/"}, build.Redirects(), [])
+            warnings = output.getvalue()
+            self.assertEqual(warnings.count("missing local asset"), 7)
+            for name in ("missing.png", "missing-2x.png", "missing.js", "missing-poster.jpg",
+                         "missing.avif", "css-missing.png", "nested-missing.png"):
+                self.assertIn(name + " (missing local asset)", warnings)
+            self.assertIn("old.png (redirect source", warnings)
+            for name in ("private.webp", "external.png", "external-poster.jpg", "cover.webp", "cover.avif"):
+                self.assertNotIn(name, warnings)
+            output = io.StringIO()
+            with redirect_stdout(output):
+                build.check_internal_links([page], {page: html}, {"url": ""}, build.Redirects(), [])
+            self.assertNotIn("https://example.com", output.getvalue())
+            self.assertNotIn("//example.com", output.getvalue())
+            self.assertEqual(output.getvalue().count("missing local asset"), 2)
+
     def test_redirect_order_and_inline_comments(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(build, "ROOT", Path(directory)):
             (build.ROOT / "_redirects").write_text(
