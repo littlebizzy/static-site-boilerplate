@@ -104,6 +104,28 @@ class SitemapFilenameTests(unittest.TestCase):
         self.assertIn(f'rel="canonical" href="{url}"', html)
         self.assertNotIn(url, self.build_entries("/guide(1)!%2Bmore / 301"))
 
+    def test_none_robots_directive_excludes_pages(self):
+        self.write_site()
+        for filename, tag in (
+            ("hidden.html", '<meta name="robots" content=" NONE ">'),
+            ("google-hidden.html", '<meta name="googlebot" content="nofollow, none">'),
+            ("visible.html", '<meta name="robots" content="nofollow">'),
+        ):
+            (self.root / filename).write_text(f"<head>{tag}</head>", encoding="utf-8")
+        self.assertEqual(set(self.build_entries("")), {"https://example.com/visible"})
+        self.assertNotIn("https://example.com/visible", self.build_entries("/visible /hidden 200"))
+
+    def test_modern_root_image_formats_are_published(self):
+        self.write_site(url="")
+        for name in ("cover.webp", "cover.avif", "_private.webp", ".private.avif"):
+            (self.root / name).touch()
+        with redirect_stdout(io.StringIO()):
+            build.main()
+        self.assertTrue((build.OUTPUT / "cover.webp").is_file())
+        self.assertTrue((build.OUTPUT / "cover.avif").is_file())
+        self.assertFalse((build.OUTPUT / "_private.webp").exists())
+        self.assertFalse((build.OUTPUT / ".private.avif").exists())
+
     def test_rejected_wildcard_preserves_sitemap(self):
         self.write_site()
         (self.root / "index.html").write_text("<html>Home</html>", encoding="utf-8")
