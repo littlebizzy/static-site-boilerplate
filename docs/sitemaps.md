@@ -1,8 +1,8 @@
 # XML Sitemaps
 
-When the production HTTPS `url` is set in `site.json`, every `python3 build.py` run generates `public/sitemap.xml` automatically by default. Leave the URL empty for the unconfigured starter; a sitemap cannot contain valid absolute URLs without a domain.
+When the production HTTPS `url` is set in `site.json`, every `python3 build.py` run generates `public/sitemap.xml` automatically by default. Keep the required `url` field empty for the unconfigured starter; a sitemap cannot contain valid absolute URLs without a domain.
 
-The sitemap uses the same encoded paths as generated canonical links and redirect checks. For example, `guide(1)!.html` produces `/guide(1)!` and `a+b.html` produces `/a%2Bb`. Both fragment and standalone pages are eligible. The sitemap excludes drafts, the 404 page, redirect sources, pages marked `noindex`, and pages whose canonical URL points elsewhere.
+The sitemap uses the same encoded paths as generated canonical links and redirect checks. For example, `guide(1)!.html` produces `/guide(1)!` and `a+b.html` produces `/a%2Bb`. Both fragment and standalone pages are eligible. The sitemap excludes drafts, the 404 page, redirect sources, pages marked `noindex` or `none` (equivalent to `noindex, nofollow`), and pages whose canonical URL points elsewhere.
 
 The builder uses the same ordered rules as the [redirect checker](redirects.md). The first matching 301, 302, 303, 307, or 308 rule excludes the URL. An omitted status defaults to 302.
 
