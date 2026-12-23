@@ -4,7 +4,7 @@ Run `python3 build.py` from the repository root. Cloudflare Workers uses the sam
 
 ## Site settings
 
-Set the site name and default description in the root `site.json`. Its `url` field is optional: leave it empty until the production hostname is known, then use the site's HTTPS root URL (such as `https://example.com/`). The configuration file itself is not published.
+Set the site name and default description in the root `site.json`. Its `url` field is required but may be an empty string: leave it empty until the production hostname is known, then use the site's HTTPS root URL (such as `https://example.com/`). The configuration file itself is not published.
 
 The optional `sitemap_filename` field in `site.json` controls the generated XML sitemap's filename. It defaults to `sitemap.xml` when omitted; other values must use exactly 12 lowercase letters/digits followed by `.xml`, without a directory path. See [XML Sitemaps](sitemaps.md) for validation and submission guidance.
 
@@ -20,7 +20,7 @@ When `site.json` has a production URL, fragment pages automatically receive cano
 4. Rejects a symlink or non-directory at `public/` and creates a fresh staging directory under `.build-*` in the repository root.
 5. Assembles pages beginning with front-matter metadata using the shared templates and copies other publishable HTML unchanged, preserving their paths.
 6. Copies `_headers`, `_redirects`, and `robots.txt` when present.
-7. Copies the optional `assets/` directory and supported root-level static files (`.ico`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webmanifest`, `.xml`, `.txt`, `.pdf`, `.css`, `.js`), excluding files and directories within `assets/` whose names begin with `_` or `.`.
+7. Copies the optional `assets/` directory and supported root-level static files (`.ico`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.webmanifest`, `.xml`, `.txt`, `.pdf`, `.css`, `.js`), excluding files and directories within `assets/` whose names begin with `_` or `.`.
 8. Generates `sitemap.xml` in the staged output by default for published indexable pages when `site.json` has a production URL. An optional `sitemap_filename` setting changes the output filename without editing `build.py`. Modification dates require explicit fragment front matter or a standalone HTML `<meta name="last-modified">` tag; dates are not inferred from Git history or build time.
 9. Checks `_redirects` against the staged pages and files. Duplicate sources, missing local destinations, noncanonical HTML destinations, redirect loops, and redirect chains produce advisory warnings with line numbers. The HTML checks assume the default `auto-trailing-slash` setting. See [Redirects](redirects.md) for examples and limitations.
 10. Replaces `public/` with the completed directory. Files removed from the source do not linger in the new build.
@@ -59,13 +59,13 @@ The check does not assess alt text quality or determine whether images are decor
 
 ## Asset checks
 
-The build checks `<a href>` links into `/assets/` as well, including downloads such as PDFs, ZIP archives, and images. It also checks local `src` references in `img`, `script`, `source`, `video`, and `audio` elements, responsive image candidates in `srcset` on `img` and `source` (including inside `picture`), plus `href` in stylesheet, icon, preload, modulepreload, and manifest `link` elements. It resolves relative URLs against the public clean page URL, then verifies references under `/assets/` exist in the root `assets/` directory. Missing files produce warnings identifying the referring HTML file and line; copying and deployment can continue.
+The build checks `<a href>` links into `/assets/` as well, including downloads such as PDFs, ZIP archives, and images. It also checks local `src` references in `img`, `script`, `source`, `video`, and `audio` elements, video poster images in `poster`, responsive image candidates in `srcset` on `img` and `source` (including inside `picture`), plus `href` in stylesheet, icon, preload, modulepreload, and manifest `link` elements. It resolves relative URLs against the public clean page URL, then verifies references under `/assets/` exist in the root `assets/` directory. Missing files produce warnings identifying the referring HTML file and line; copying and deployment can continue.
 
 The checker recognizes clean URLs for HTML copied under `assets/`. These files do not become standalone sitemap entries. It also recognizes the configured sitemap filename before generation when a production `url` is set. Without a production URL, a missing XML file still produces a warning.
 
-Stylesheets under `assets/` are also scanned for simple local CSS `url()` references, with relative URLs resolved from the stylesheet directory. CSS comments, external URLs, data URLs, and `@import` rules are ignored. This is not a complete CSS parser; complex escaped URLs are not supported.
+Published root-level stylesheets and stylesheets under `assets/` are also scanned for simple local CSS `url()` references, with relative URLs resolved from the stylesheet directory. CSS comments, external URLs, data URLs, and `@import` rules are ignored. This is not a complete CSS parser; complex escaped URLs are not supported.
 
-External URLs, dynamic resources, and local paths outside `/assets/` or the supported root-level static file types are not checked. `srcset` candidates are parsed as URL tokens followed by optional descriptors, preserving commas inside URL tokens, including data URLs. This is a lightweight check of deployed static assets, not a complete resource crawler.
+Absolute HTTP(S) and protocol-relative asset URLs matching the configured site authority are checked in HTML and CSS. External URLs, dynamic resources, and local paths outside `/assets/` or the supported root-level static file types are not checked. `srcset` candidates are parsed as URL tokens followed by optional descriptors, preserving commas inside URL tokens, including data URLs. This is a lightweight check of deployed static assets, not a complete resource crawler.
 
 Only HTML pages are published from other top-level directories. The HTML scan skips `drafts/` and `templates/` folders at any depth, plus every file or directory whose name begins with `_` or `.`, at any depth. It also skips root-level `docs/`, `assets/`, and `public/` as HTML sources. For example, `pages/_drafts/preview.html`, `pages/.private/preview.html`, and `_notes.html` stay unpublished. The same prefix rule excludes ordinary root static files and files or directories within `assets/`; links to excluded assets are reported as missing. The required root `_headers` and `_redirects` are copied explicitly as exceptions. Python source files and documentation in the root `docs/` directory are not copied into the output.
 
