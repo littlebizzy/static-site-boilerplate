@@ -48,13 +48,12 @@ def load_site():
 
 
 def expand_site(value, site, html=False):
-    for key in ("name", "description", "year"):
+    for key in ("name", "description"):
         replacement = site[key]
         if html:
             replacement = escape_html(replacement, quote=True)
-        token = "{{ year }}" if key == "year" else "{{ site_" + key + " }}"
-        value = value.replace(token, replacement)
-    return value
+        value = value.replace("{{ site_" + key + " }}", replacement)
+    return value.replace("{{ year }}", site["year"])
 
 
 def unpublished_filename(name):
