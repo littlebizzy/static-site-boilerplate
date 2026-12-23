@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Excluded pages with the `none` robots directive from XML sitemaps.
+- Expanded advisory asset checks to cover absolute same-domain URLs, video poster images, and CSS references in root-level stylesheets.
+- Added WebP and AVIF to supported root-level static asset formats.
+
 ## 0.2.0
 
 - Unified redirect parsing, normalization, matching, and validation across build stages, including ordered rules, wildcards, named placeholders, inline comments, and default 302 responses.
