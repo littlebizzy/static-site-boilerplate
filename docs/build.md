@@ -8,7 +8,9 @@ Set the site name and default description in the root `site.json`. Its `url` fie
 
 The optional `sitemap_filename` field in `site.json` controls the generated XML sitemap's filename. It defaults to `sitemap.xml` when omitted; other values must use exactly 12 lowercase letters/digits followed by `.xml`, without a directory path. See [XML Sitemaps](sitemaps.md) for validation and submission guidance.
 
-The fragment builder expands `{{ site_name }}` and `{{ site_description }}` in page metadata, fragment content, and shared header/footer templates. Site text is escaped for HTML output. A page's own title or description can use custom text instead; the site description is not automatically repeated on every page.
+The fragment builder expands `{{ site_name }}`, `{{ site_description }}`, and `{{ year }}` in page metadata, fragment content, and shared header/footer templates. Site text is escaped for HTML output. A page's own title or description can use custom text instead; the site description is not automatically repeated on every page.
+
+The default shared footer displays `© {{ year }} {{ site_name }}`. The site name comes from `site.json`, while `{{ year }}` is calculated once using the current UTC year when the build runs. The published footer keeps that year until the next build; no browser JavaScript or additional configuration is needed. Standalone HTML files are copied unchanged, so their footer content is not updated automatically.
 
 When `site.json` has a production URL, fragment pages automatically receive canonical URLs matching their published routes, including the distinct slash forms of directory indexes and standalone `.html` filenames. An explicit `canonical` field overrides the automatic value. The root `404.html` has no automatic canonical. When `url` is empty, no canonical is invented. Standalone full HTML documents remain untouched and manage their own metadata.
 
