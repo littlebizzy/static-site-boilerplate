@@ -33,7 +33,7 @@ With Cloudflare Workers `auto-trailing-slash`, standalone `.html` pages have no 
 
 ## Shared layout
 
-The example `index.html` and `404.html` begin with `---` metadata and contain only their page-specific HTML, including `<main>`. The builder combines each fragment with `templates/base.html`, `templates/head.html`, `templates/header.html`, and `templates/footer.html` to produce complete HTML.
+The example `index.html` and `404.html` begin with `---` metadata and contain only their page-specific HTML, including `<main id="main-content" tabindex="-1">` as the target of the shared skip link. The builder combines each fragment with `templates/base.html`, `templates/head.html`, `templates/header.html`, and `templates/footer.html` to produce complete HTML.
 
 A standalone file with its own doctype, `html`, `head`, and `body` (and no starting `---` metadata block) is copied unchanged. The builder never extracts pieces from a complete HTML document. Both page formats use the same clean-URL mapping.
 
