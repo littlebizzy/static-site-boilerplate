@@ -32,6 +32,7 @@ Use these guides to organize content and templates, build and deploy with Cloudf
 | [Security Headers](docs/security-headers.md) | Understand the default security headers, adjust policies for site features, and verify deployed responses. |
 | [Caching](docs/caching.md) | Compare browser and Cloudflare edge caching, choose suitable file lifetimes, and avoid stale assets. |
 | [Images](docs/images.md) | Choose suitable image formats, size responsive images, and improve loading behavior without sacrificing accessibility. |
+| [CSS](docs/css.md) | Use native MiddleClass components, layout utilities, design tokens, and site-specific styling. |
 | [Performance](docs/performance.md) | Keep HTML, CSS, and JavaScript lean, then check image loading and real-world performance measurements. |
 | [Accessibility](docs/accessibility.md) | Build accessible pages with semantic HTML, readable content, keyboard support, and useful image alternatives. |
 | [Analytics](docs/analytics.md) | Add optional Cloudflare Web Analytics and understand how browser measurements differ from Worker request metrics. |
