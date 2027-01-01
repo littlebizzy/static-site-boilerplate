@@ -83,7 +83,7 @@ title: About | {{ site_name }}
 description: Learn about this site and the people behind it.
 lang: en
 ---
-<main>
+<main id="main-content" tabindex="-1">
   <h1>About</h1>
   <p>Page-specific content goes here.</p>
 </main>
@@ -93,7 +93,7 @@ The `title` and `lang` fields are required. `description`, `robots` (for example
 
 The builder reuses `title` for `og:title`, `description` for `og:description`, and the resolved canonical URL for `og:url`. It sets `og:type` to `website`, and includes `og:image` only when `image` is provided. It does not require an image or invent a canonical URL without a configured site URL or explicit override.
 
-The builder inserts page metadata into `templates/head.html` and page HTML into `templates/base.html`, alongside `templates/header.html` and `templates/footer.html`. The template supplies the doctype, `html`, `head`, and `body` elements; a fragment normally supplies its own `<main>`. Do not add a complete HTML document or the old `<!-- template: base -->` marker to a fragment.
+The builder inserts page metadata into `templates/head.html` and page HTML into `templates/base.html`, alongside `templates/header.html` and `templates/footer.html`. The template supplies the doctype, `html`, `head`, and `body` elements; a fragment supplies its own `<main id="main-content" tabindex="-1">` so the shared skip link has a focusable target. Do not add a complete HTML document or the old `<!-- template: base -->` marker to a fragment.
 
 ### Standalone HTML (optional)
 
