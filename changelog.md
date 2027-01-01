@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4
+
+- Simplified the default shared header using MiddleClass's native header bar and brand link.
+- Added a native skip-to-content link with focusable main content targets on both example pages.
+
 ## 0.2.3
 
 - Updated bundled MiddleClass CSS to version 0.10.0.
