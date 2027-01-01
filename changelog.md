@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- Updated bundled MiddleClass CSS to version 0.10.0.
+
 ## 0.2.2
 
 - Added a `{{ year }}` template variable using the UTC year calculated once per build.
