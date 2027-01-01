@@ -13,7 +13,7 @@ description: A concise description of this specific page.
 lang: en
 image: https://example.com/assets/share.png
 ---
-<main>
+<main id="main-content" tabindex="-1">
   <h1>Page Title</h1>
   <p>Page content.</p>
 </main>
